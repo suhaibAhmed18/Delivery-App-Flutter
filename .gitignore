@@ -7,6 +7,8 @@ build/
 *.iml
 .idea/
 pubspec_overrides.yaml
+# Generated from the .arb files on every `flutter pub get`
+apps/*/lib/l10n/app_localizations*.dart
 
 # FVM: the pinned version is in .fvmrc; the SDK link is local
 .fvm/

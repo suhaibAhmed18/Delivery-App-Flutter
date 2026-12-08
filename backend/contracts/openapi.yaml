@@ -1,0 +1,112 @@
+openapi: 3.1.0
+info:
+  title: Delivery platform API
+  version: 0.1.0
+  description: >
+    Contract between the apps and the service. The enums here are the shared
+    vocabulary: tests in backend/service and packages/domain fail if either
+    side drifts from them.
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness check.
+      responses:
+        "200":
+          description: The service is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+components:
+  schemas:
+    OrderKind:
+      type: string
+      enum: [restaurant, retail, parcel]
+    Fulfilment:
+      type: string
+      enum: [delivery, pickup]
+    OrderState:
+      type: string
+      enum:
+        - pending_payment
+        - placed
+        - accepted
+        - picking
+        - packed
+        - ready
+        - courier_assigned
+        - picked_up
+        - delivered
+        - collected
+        - undeliverable
+        - returning
+        - returned
+        - completed
+        - cancelled
+        - rejected
+        - expired
+    ActorRole:
+      type: string
+      enum: [customer, merchant, courier, provider, system, admin]
+    DeliveryJobState:
+      type: string
+      enum:
+        - unassigned
+        - offered
+        - assigned
+        - at_pickup
+        - picked_up
+        - at_dropoff
+        - delivered
+        - failed
+        - cancelled
+    DeliveryProvider:
+      type: string
+      enum: [own_fleet, uber_direct, doordash_drive]
+    ErrorCode:
+      type: string
+      description: Stable machine-readable error codes. Apps map these to copy.
+      enum:
+        - invalid_flow
+        - terminal_state
+        - not_allowed
+        - actor_not_permitted
+        - stale_version
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+          description: For logs only. Never shown to users.
+    Order:
+      type: object
+      required: [id, kind, fulfilment, state, stateVersion, currency]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/OrderKind"
+        fulfilment:
+          $ref: "#/components/schemas/Fulfilment"
+        storeId:
+          description: Null for parcels.
+          type: [string, "null"]
+          format: uuid
+        state:
+          $ref: "#/components/schemas/OrderState"
+        stateVersion:
+          type: integer
+          minimum: 0
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
