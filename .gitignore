@@ -1,0 +1,41 @@
+# Dart and Flutter
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+pubspec_overrides.yaml
+
+# FVM: the pinned version is in .fvmrc; the SDK link is local
+.fvm/
+
+# Node
+node_modules/
+dist/
+coverage/
+.next/
+out/
+*.tsbuildinfo
+.pnpm-store/
+
+# Supabase local state
+backend/supabase/.branches/
+backend/supabase/.temp/
+
+# Secrets and local settings: never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
