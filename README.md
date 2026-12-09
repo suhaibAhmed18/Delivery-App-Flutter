@@ -23,8 +23,32 @@ Next.js back office, and a NestJS service on Supabase Postgres.
   symlink. On Windows that needs Developer Mode; otherwise set
   `MELOS_SDK_PATH` to the FVM version folder.
 - Node 24 and pnpm 11 (`corepack enable`)
-- Postgres 17 or later on `PATH`, for the database tests
+- Docker Desktop, for local Supabase and the database tests (PostGIS)
+- The [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)
 - iOS builds need a Mac with Xcode
+
+## Local stack
+
+```sh
+cd backend
+echo [] > supabase/signing_keys.json                          # once: the private
+supabase gen signing-key --algorithm ES256 --append           # key stays gitignored
+supabase start                                                # migrations + seed.sql
+supabase status                                               # URLs and the publishable key
+
+cd service
+node scripts/dev-setup.mjs        # service login role; writes .env (again after db reset)
+pnpm start:dev
+
+# Apps: copy apps/.env.example to apps/.env.local and fill in the publishable key
+cd ../../apps/customer && fvm flutter run --flavor dev --dart-define-from-file=../.env.local
+
+# After signing up in an app, give yourself a role (merchant roles need the store id)
+cd backend/service && node scripts/grant-role.mjs you@example.com merchant_owner 5eed0000-0000-4000-8000-000000000201
+```
+
+The seed (`backend/supabase/seed.sql`) adds a demo zone in Austin and the
+restaurant Osteria Lucia with its menu.
 
 ## Common commands
 
