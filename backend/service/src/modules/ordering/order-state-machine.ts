@@ -102,7 +102,8 @@ const FLOWS: Readonly<Record<FlowKey, readonly OrderTransition[]>> = {
     // Couriers may collect before the kitchen marks the order ready.
     t('accepted', 'picked_up', 'courier', 'provider'),
     t('ready', 'picked_up', 'courier', 'provider'),
-    t('accepted', 'cancelled', 'merchant', 'admin'),
+    // The card is charged on acceptance; the system cancels if that fails.
+    t('accepted', 'cancelled', 'merchant', 'system', 'admin'),
     t('ready', 'cancelled', 'admin'),
     ...COURIER_LEG,
     // Food is not brought back; the order closes after the claims window.
@@ -114,7 +115,7 @@ const FLOWS: Readonly<Record<FlowKey, readonly OrderTransition[]>> = {
     t('accepted', 'ready', 'merchant'),
     t('ready', 'collected', 'merchant'),
     t('collected', 'completed', 'system'),
-    t('accepted', 'cancelled', 'merchant', 'admin'),
+    t('accepted', 'cancelled', 'merchant', 'system', 'admin'),
     t('ready', 'cancelled', 'admin'),
   ],
   'retail:delivery': [

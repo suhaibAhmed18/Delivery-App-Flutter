@@ -24,12 +24,18 @@ const ID = {
   staff: '00000000-0000-4000-8000-00000000000c',
   courier: '00000000-0000-4000-8000-00000000000d',
   merchant: '10000000-0000-4000-8000-000000000001',
+  zone: '40000000-0000-4000-8000-000000000001',
   activeStore: '20000000-0000-4000-8000-000000000001',
   draftStore: '20000000-0000-4000-8000-000000000002',
   aliceOrder: '30000000-0000-4000-8000-000000000001',
   bobOrder: '30000000-0000-4000-8000-000000000002',
   aliceParcel: '30000000-0000-4000-8000-000000000003',
 };
+
+// A square around downtown Austin, and an address inside it.
+const ZONE_AREA =
+  'MULTIPOLYGON(((-97.8 30.2, -97.6 30.2, -97.6 30.4, -97.8 30.4, -97.8 30.2)))';
+const DROPOFF = `'{"line1": "1 Main St"}', 'POINT(-97.75 30.28)'`;
 
 let db: TestDatabase;
 let client: pg.Client;
@@ -38,16 +44,19 @@ async function seed(c: pg.Client): Promise<void> {
   await c.query(`
     insert into auth.users (id) values ('${ID.alice}'), ('${ID.bob}'), ('${ID.staff}'), ('${ID.courier}');
     insert into public.merchants (id, legal_name, status) values ('${ID.merchant}', 'Test Kitchen LLC', 'active');
+    insert into public.zones (id, name, area, delivery_fee_cents, service_fee_bps, service_fee_max_cents, courier_base_pay_cents, courier_pay_per_mile_cents)
+      values ('${ID.zone}', 'Test zone', '${ZONE_AREA}', 299, 1000, 800, 400, 100);
+    insert into public.stores (id, merchant_id, kind, name, timezone, status, zone_id, location, address_line1, city, region, postal_code) values
+      ('${ID.activeStore}', '${ID.merchant}', 'restaurant', 'Open Kitchen', 'America/Chicago', 'active', '${ID.zone}', 'POINT(-97.74 30.27)', '100 Congress Ave', 'Austin', 'TX', '78701');
     insert into public.stores (id, merchant_id, kind, name, timezone, status) values
-      ('${ID.activeStore}', '${ID.merchant}', 'restaurant', 'Open Kitchen', 'America/Chicago', 'active'),
       ('${ID.draftStore}', '${ID.merchant}', 'restaurant', 'Draft Kitchen', 'America/Chicago', 'draft');
     insert into public.role_assignments (user_id, role, store_id) values
       ('${ID.staff}', 'merchant_staff', '${ID.draftStore}'),
       ('${ID.courier}', 'courier', null);
-    insert into public.orders (id, kind, fulfilment, customer_id, store_id) values
-      ('${ID.aliceOrder}', 'restaurant', 'delivery', '${ID.alice}', '${ID.activeStore}'),
-      ('${ID.bobOrder}', 'restaurant', 'delivery', '${ID.bob}', '${ID.draftStore}'),
-      ('${ID.aliceParcel}', 'parcel', 'delivery', '${ID.alice}', null);
+    insert into public.orders (id, kind, fulfilment, customer_id, store_id, dropoff_address, dropoff_point) values
+      ('${ID.aliceOrder}', 'restaurant', 'delivery', '${ID.alice}', '${ID.activeStore}', ${DROPOFF}),
+      ('${ID.bobOrder}', 'restaurant', 'delivery', '${ID.bob}', '${ID.draftStore}', ${DROPOFF}),
+      ('${ID.aliceParcel}', 'parcel', 'delivery', '${ID.alice}', null, ${DROPOFF});
     insert into public.delivery_jobs (order_id, courier_id, state) values
       ('${ID.bobOrder}', '${ID.courier}', 'assigned');
   `);
@@ -286,7 +295,8 @@ describe('orders', () => {
       state = 'pending_payment',
     ) =>
       client.query(
-        `insert into public.orders (kind, fulfilment, customer_id, store_id, state) values ($1, $2, $3, $4, $5)`,
+        `insert into public.orders (kind, fulfilment, customer_id, store_id, state, dropoff_address, dropoff_point)
+         values ($1, $2, $3, $4, $5, ${DROPOFF})`,
         [kind, fulfilment, ID.alice, store, state],
       );
     expect(await sqlState(insert('parcel', 'delivery', ID.activeStore))).toBe(
@@ -541,9 +551,19 @@ describe('least privilege', () => {
       expect(rows).toEqual([{ role: 'courier' }, { role: 'customer' }]);
       await client.query('savepoint before_denied');
       for (const sql of [
-        'select id from public.orders',
-        `insert into public.role_assignments (user_id, role) values ('${ID.alice}', 'admin')`,
-        'select id from private.ledger_lines',
+        // Money columns are set once, when the order is written.
+        `update public.orders set total_cents = 0 where id = '${ID.aliceOrder}'`,
+        `delete from public.orders where id = '${ID.aliceOrder}'`,
+        'truncate public.orders cascade',
+        // History is insert-only.
+        `update public.order_events set reason = 'x'`,
+        'update private.ledger_lines set amount_cents = 1',
+        'delete from private.audit_log',
+        // Menus are not edited by the service in P2.
+        `insert into public.store_items (store_id, name, price_cents) values ('${ID.activeStore}', 'x', 1)`,
+        `update public.store_items set price_cents = 1`,
+        // Profiles are the user's own.
+        `update public.profiles set display_name = 'x'`,
       ]) {
         expect(await sqlState(client.query(sql)), sql).toBe('42501');
         await client.query('rollback to savepoint before_denied');

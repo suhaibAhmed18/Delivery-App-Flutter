@@ -129,6 +129,16 @@ describe('order state machine', () => {
     });
   });
 
+  it('lets the system cancel an accepted restaurant order, whose charge can fail', () => {
+    for (const fulfilment of FULFILMENTS) {
+      const result = transitionOrder(
+        { kind: 'restaurant', fulfilment, state: 'accepted', version: 3 },
+        { to: 'cancelled', actor: 'system', expectedVersion: 3 },
+      );
+      expect(result).toEqual({ ok: true, state: 'cancelled', version: 4 });
+    }
+  });
+
   it('defines a flow for every kind and fulfilment, with parcel pick-up empty', () => {
     for (const kind of ORDER_KINDS) {
       for (const fulfilment of FULFILMENTS) {

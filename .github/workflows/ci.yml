@@ -21,8 +21,8 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        # Same major version as the Supabase projects.
-        image: postgres:17
+        # Same major version as the Supabase projects, with PostGIS.
+        image: postgis/postgis:17-3.7@sha256:d13c1e99e114865fa4194129f5f0631abb192eba184d697b1da5277b287831e6
         env:
           POSTGRES_PASSWORD: postgres
         ports:
