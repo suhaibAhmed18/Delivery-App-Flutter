@@ -1,0 +1,33 @@
+name: iOS build
+
+# iOS cannot be built on Windows or Linux. This checks that all three apps
+# still compile for iOS, unsigned. Signed TestFlight builds come later
+# (Codemagic), once the Apple developer account exists.
+on:
+  schedule:
+    - cron: "0 7 * * *" # Nightly, 07:00 UTC.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: Unsigned iOS builds
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - id: flutter-version
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build
+        run: |
+          for app in customer courier merchant; do
+            (cd "apps/$app" && flutter build ios --release --no-codesign)
+          done
