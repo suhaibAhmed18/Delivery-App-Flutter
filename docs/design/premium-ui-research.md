@@ -674,6 +674,7 @@ These are CSS values from the mock-ups. They are a starting point for the Flutte
 | :--- | :--- | :--- |
 | `bg` | `#0E1712` (unchanged) | `#F2F6EE` (was `#F6F8F3`) |
 | Glass fill, small (pills, chips, round buttons) | `#0F1A14` at 44% | white at 54% |
+| Glass fill, small, over merchant photos (restaurant buttons, rating and time chips) | `#0F1A14` at 68% | white at 54% (same as other small glass) |
 | Glass fill, large (sheets, pay bar, tab bar in light) | `#0F1A14` at 72% | white at 83% |
 | Blur and saturation, small / large | 20 px, 180% / 30 px, 190% | same |
 | Rim | 1 px gradient, white 52% at top-left fading to 3%, returning to 23% at bottom-right | 1 px white gradient plus an outer hairline of `#14231B` at 7% |
@@ -686,7 +687,7 @@ These are CSS values from the mock-ups. They are a starting point for the Flutte
 
 **Contrast, recomputed for the changed light values (WCAG 2.x, by script):** text on the new `bg` 14.9:1; muted text 5.8:1; primary 5.9:1; border 3.2:1; white on the lightest part of the button gradient 4.9:1; the `#B87A00` edge 3.6:1 on white and 3.3:1 on `bg`. All pass their thresholds. The 120-pair table in 6.0 was not re-run; only these pairs changed.
 
-**Worst-case contrast of text on glass [derived]:** large dark glass over pure white 6.7:1; large light glass over pure black 11.0:1; small light glass over pure black 4.7:1. **Small dark glass over pure white is 2.7:1 and fails.** In the mock-ups small dark glass only sits over the dark ambient backdrop, the dark map and a hero photo with a gradient scrim, but the rating and time chips on the restaurant photo carry text and are not guaranteed. Fix before build: raise small dark glass to 54% or more wherever it carries text over merchant photos, or clamp the photo with a scrim.
+**Worst-case contrast of text on glass [derived]:** large dark glass over pure white 6.7:1; large light glass over pure black 11.0:1; small light glass over pure black 4.7:1. Small dark glass at 44% over pure white is 2.7:1, which fails, so it is used only over backdrops we control (the dark ambient backdrop and the dark map). Over merchant photos, which we do not control, small dark glass is raised to 68%: 5.7:1 over pure white. This was fixed in the mock-up on 9 Dec 2026 for the restaurant screen's round buttons and its rating and time chips. Rule for the build: any dark glass that can sit over a merchant photo uses the 68% fill.
 
 #### 6.8.3 Where glass goes, screen by screen
 
@@ -718,12 +719,11 @@ Rules: one glass layer, never glass on glass; one filled primary action per scre
 
 #### 6.8.5 Open items before P1 sign-off
 
-1. Fix small dark glass over photos (6.8.2).
-2. Device profiling on mid-range Android (6.8.4).
-3. Re-run the full contrast script with the changed light values and add the glass worst cases to it.
-4. Confirm Bricolage Grotesque's tabular figures in the font file (still open from 6.2).
-5. Trademark check on the name (still open from 6.0).
-6. Rebuild the reference screens in Flutter and Widgetbook, with goldens in all three glass tiers, light and dark. The HTML mock-ups cannot show real blur cost, text scaling to 200%, Spanish, or screen-reader behaviour.
+1. Device profiling on mid-range Android (6.8.4).
+2. Re-run the full contrast script with the changed light values and add the glass worst cases to it.
+3. Confirm Bricolage Grotesque's tabular figures in the font file (still open from 6.2).
+4. Trademark check on the name (still open from 6.0).
+5. Rebuild the reference screens in Flutter and Widgetbook, with goldens in all three glass tiers, light and dark. The HTML mock-ups cannot show real blur cost, text scaling to 200%, Spanish, or screen-reader behaviour.
 
 ---
 
