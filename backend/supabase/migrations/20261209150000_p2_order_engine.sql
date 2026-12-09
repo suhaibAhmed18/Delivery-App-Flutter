@@ -64,6 +64,8 @@ alter table public.stores
   add column prep_minutes integer not null default 20 check (prep_minutes between 5 and 120),
   -- The restaurant's own pause switch: open, but taking no new orders.
   add column accepting_orders boolean not null default true,
+  -- The photo on the store's card and menu header.
+  add column image_url text check (image_url ~ '^https://' and char_length(image_url) <= 500),
   add constraint stores_active_is_located check (
     status <> 'active' or (
       zone_id is not null and location is not null and address_line1 is not null
@@ -667,7 +669,7 @@ to service_api;
 grant update (legal_name, status, commission_bps) on public.merchants to service_api;
 grant update (
   name, status, timezone, zone_id, location, address_line1, address_line2, city,
-  region, postal_code, delivery_radius_m, prep_minutes, accepting_orders
+  region, postal_code, delivery_radius_m, prep_minutes, accepting_orders, image_url
 ) on public.stores to service_api;
 grant update (
   name, area, status, delivery_fee_cents, service_fee_bps, service_fee_min_cents,
