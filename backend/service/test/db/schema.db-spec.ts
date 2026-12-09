@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { APP_ROLES } from '../../src/auth/roles.js';
 import { LEDGER_ACCOUNTS } from '../../src/modules/payments-ledger/ledger.js';
 import {
   ACTOR_ROLES,
@@ -36,7 +37,6 @@ let client: pg.Client;
 async function seed(c: pg.Client): Promise<void> {
   await c.query(`
     insert into auth.users (id) values ('${ID.alice}'), ('${ID.bob}'), ('${ID.staff}'), ('${ID.courier}');
-    insert into public.profiles (id) values ('${ID.alice}'), ('${ID.bob}'), ('${ID.staff}'), ('${ID.courier}');
     insert into public.merchants (id, legal_name, status) values ('${ID.merchant}', 'Test Kitchen LLC', 'active');
     insert into public.stores (id, merchant_id, kind, name, timezone, status) values
       ('${ID.activeStore}', '${ID.merchant}', 'restaurant', 'Open Kitchen', 'America/Chicago', 'active'),
@@ -114,6 +114,21 @@ describe('schema matches the service code', () => {
     expect(await domainValues('public.delivery_provider')).toEqual([
       ...DELIVERY_PROVIDERS,
     ]);
+  });
+
+  it('roles', async () => {
+    const { rows } = await client.query<{ def: string }>(
+      `select pg_get_constraintdef(c.oid) as def
+         from pg_constraint c
+        where c.conrelid = 'public.role_assignments'::regclass
+          and c.contype = 'c'
+          and c.conname = 'role_assignments_role_check'`,
+    );
+    expect(rows).toHaveLength(1);
+    const values = [...rows[0].def.matchAll(/'([^']+)'::text/g)].map(
+      (m) => m[1],
+    );
+    expect(values).toEqual([...APP_ROLES]);
   });
 
   it('ledger accounts', async () => {
@@ -342,13 +357,18 @@ describe('row-level security', () => {
     });
   });
 
-  it('shows signed-out visitors active stores only, and no orders', async () => {
+  it('shows signed-out visitors active stores only, and no orders or merchants', async () => {
     await asClient(client, 'anon', null, async () => {
-      expect(await visibleOrders()).toEqual([]);
+      expect(await sqlState(visibleOrders())).toBe('42501');
+    });
+    await asClient(client, 'anon', null, async () => {
       const { rows } = await client.query('select id from public.stores');
       expect(rows).toEqual([{ id: ID.activeStore }]);
-      const merchants = await client.query('select id from public.merchants');
-      expect(merchants.rows).toEqual([]);
+    });
+    await asClient(client, 'anon', null, async () => {
+      expect(
+        await sqlState(client.query('select id from public.merchants')),
+      ).toBe('42501');
     });
   });
 
@@ -377,11 +397,13 @@ describe('row-level security', () => {
       expect(state).toBe('42501');
     });
     await asClient(client, 'authenticated', ID.alice, async () => {
-      const result = await client.query(
-        `update public.orders set state = 'completed' where id = $1`,
-        [ID.aliceOrder],
+      const state = await sqlState(
+        client.query(
+          `update public.orders set state = 'completed' where id = $1`,
+          [ID.aliceOrder],
+        ),
       );
-      expect(result.rowCount).toBe(0);
+      expect(state).toBe('42501');
     });
   });
 
@@ -397,6 +419,137 @@ describe('row-level security', () => {
           ).toBe('42501');
         },
       );
+    }
+  });
+});
+
+describe('least privilege', () => {
+  const PUBLIC_TABLES = [
+    'profiles',
+    'merchants',
+    'stores',
+    'role_assignments',
+    'orders',
+    'order_events',
+    'delivery_jobs',
+  ];
+  const WRITES = [
+    'insert',
+    'update',
+    'delete',
+    'truncate',
+    'references',
+    'trigger',
+  ];
+
+  it('gives client roles reads only: signed-out visitors just stores', async () => {
+    for (const table of PUBLIC_TABLES) {
+      for (const role of ['anon', 'authenticated']) {
+        for (const privilege of WRITES) {
+          const { rows } = await client.query<{ ok: boolean }>(
+            'select has_table_privilege($1, $2, $3) as ok',
+            [role, `public.${table}`, privilege],
+          );
+          expect(rows[0].ok, `${role} ${privilege} ${table}`).toBe(false);
+        }
+      }
+      const { rows } = await client.query<{ anon: boolean; user: boolean }>(
+        `select has_table_privilege('anon', $1, 'select') as anon,
+                has_table_privilege('authenticated', $1, 'select') as user`,
+        [`public.${table}`],
+      );
+      expect(rows[0]).toEqual({ anon: table === 'stores', user: true });
+    }
+  });
+
+  it('refuses truncate, which row-level security does not cover', async () => {
+    await asClient(client, 'authenticated', ID.alice, async () => {
+      expect(
+        await sqlState(client.query('truncate public.orders cascade')),
+      ).toBe('42501');
+    });
+  });
+
+  it('keeps tables and functions that later migrations add closed to clients', async () => {
+    await client.query('begin');
+    try {
+      await client.query('create table public.later_table (id int)');
+      await client.query(
+        'create function public.later_fn() returns int language sql as $$ select 1 $$',
+      );
+      for (const role of ['anon', 'authenticated']) {
+        const { rows } = await client.query<{ t: boolean; f: boolean }>(
+          `select has_table_privilege($1, 'public.later_table', 'select') as t,
+                  has_function_privilege($1, 'public.later_fn()', 'execute') as f`,
+          [role],
+        );
+        expect(rows[0], role).toEqual({ t: false, f: false });
+      }
+    } finally {
+      await client.query('rollback');
+    }
+  });
+
+  it('gives a new account a profile and the customer role, nothing more', async () => {
+    const newUser = '00000000-0000-4000-8000-0000000000ee';
+    await client.query('begin');
+    try {
+      await client.query('insert into auth.users (id) values ($1)', [newUser]);
+      const profile = await client.query(
+        'select id from public.profiles where id = $1',
+        [newUser],
+      );
+      expect(profile.rows).toEqual([{ id: newUser }]);
+      const roles = await client.query(
+        'select role, store_id from public.role_assignments where user_id = $1',
+        [newUser],
+      );
+      expect(roles.rows).toEqual([{ role: 'customer', store_id: null }]);
+    } finally {
+      await client.query('rollback');
+    }
+  });
+
+  it('never lets users give themselves a role or call the sign-up function', async () => {
+    await asClient(client, 'authenticated', ID.alice, async () => {
+      expect(
+        await sqlState(
+          client.query(
+            `insert into public.role_assignments (user_id, role) values ($1, 'admin')`,
+            [ID.alice],
+          ),
+        ),
+      ).toBe('42501');
+    });
+    for (const role of ['anon', 'authenticated']) {
+      const { rows } = await client.query<{ ok: boolean }>(
+        `select has_function_privilege($1, 'private.handle_new_user()', 'execute') as ok`,
+        [role],
+      );
+      expect(rows[0].ok, role).toBe(false);
+    }
+  });
+
+  it('lets the service read roles, and nothing it has not been granted', async () => {
+    await client.query('begin');
+    try {
+      await client.query('set local role service_api');
+      const { rows } = await client.query(
+        'select role from public.role_assignments where user_id = $1 order by role',
+        [ID.courier],
+      );
+      expect(rows).toEqual([{ role: 'courier' }, { role: 'customer' }]);
+      await client.query('savepoint before_denied');
+      for (const sql of [
+        'select id from public.orders',
+        `insert into public.role_assignments (user_id, role) values ('${ID.alice}', 'admin')`,
+        'select id from private.ledger_lines',
+      ]) {
+        expect(await sqlState(client.query(sql)), sql).toBe('42501');
+        await client.query('rollback to savepoint before_denied');
+      }
+    } finally {
+      await client.query('rollback');
     }
   });
 });

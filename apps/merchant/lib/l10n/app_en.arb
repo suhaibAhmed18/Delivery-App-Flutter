@@ -4,8 +4,8 @@
   "@appTitle": {
     "description": "Name of the app, shown as the window title and on the home screen."
   },
-  "nextStep": "Sign-in arrives in the next build.",
+  "nextStep": "You're signed in. Incoming orders arrive in the next build.",
   "@nextStep": {
-    "description": "Placeholder home screen message until sign-in exists."
+    "description": "Placeholder home screen message for a signed-in user."
   }
 }

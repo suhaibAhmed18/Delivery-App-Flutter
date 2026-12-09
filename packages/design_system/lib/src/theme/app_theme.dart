@@ -61,6 +61,7 @@ abstract final class AppTheme {
         thickness: 1,
         space: 1,
       ),
+      inputDecorationTheme: _fields(c),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: c.primary,
         selectionColor: c.primary.withValues(alpha: 0.3),
@@ -76,6 +77,34 @@ abstract final class AppTheme {
             : SystemUiOverlayStyle.dark,
       ),
       extensions: [c, m],
+    );
+  }
+
+  /// Text fields: an opaque surface fill, so they read the same on glass and
+  /// on plain backgrounds, and a border that reaches 3:1 (tested). Labels
+  /// use the text colour, which also holds on the glass a floated label
+  /// overlaps. Errors are shown by the screen on a solid surface, not here.
+  static InputDecorationThemeData _fields(AppColors c) {
+    OutlineInputBorder edge(Color color, double width) => OutlineInputBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
+      borderSide: BorderSide(color: color, width: width),
+    );
+    return InputDecorationThemeData(
+      filled: true,
+      fillColor: c.surface,
+      labelStyle: AppText.body.copyWith(color: c.textMuted),
+      floatingLabelStyle: AppText.label.copyWith(color: c.text),
+      hintStyle: AppText.body.copyWith(color: c.textMuted),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s16,
+        vertical: AppSpace.s16,
+      ),
+      border: edge(c.border, 1),
+      enabledBorder: edge(c.border, 1),
+      focusedBorder: edge(c.primary, 2),
+      errorBorder: edge(c.danger, 1),
+      focusedErrorBorder: edge(c.danger, 2),
+      disabledBorder: edge(c.border.withValues(alpha: 0.4), 1),
     );
   }
 }

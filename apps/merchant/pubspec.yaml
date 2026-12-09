@@ -9,6 +9,7 @@ environment:
   flutter: ">=3.50.2"
 
 dependencies:
+  auth: any
   design_system: any
   flutter:
     sdk: flutter

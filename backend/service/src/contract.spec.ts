@@ -8,6 +8,8 @@ import {
   ORDER_STATES,
   type TransitionError,
 } from './modules/ordering/order-state-machine.js';
+import { APP_ROLES } from './auth/roles.js';
+import { REQUEST_ERROR_CODES } from './errors.js';
 import {
   DELIVERY_JOB_STATES,
   DELIVERY_PROVIDERS,
@@ -35,6 +37,7 @@ describe('API contract', () => {
     expect(enumOf('ActorRole')).toEqual([...ACTOR_ROLES]);
     expect(enumOf('DeliveryJobState')).toEqual([...DELIVERY_JOB_STATES]);
     expect(enumOf('DeliveryProvider')).toEqual([...DELIVERY_PROVIDERS]);
+    expect(enumOf('AppRole')).toEqual([...APP_ROLES]);
   });
 
   it('declares every transition error code the service can return', () => {
@@ -46,5 +49,11 @@ describe('API contract', () => {
       'stale_version',
     ];
     expect(enumOf('ErrorCode')).toEqual(expect.arrayContaining([...codes]));
+  });
+
+  it('declares every request error code the service can return', () => {
+    expect(enumOf('ErrorCode')).toEqual(
+      expect.arrayContaining([...REQUEST_ERROR_CODES]),
+    );
   });
 });

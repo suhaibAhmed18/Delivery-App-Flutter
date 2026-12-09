@@ -281,6 +281,20 @@ void main() {
     );
   });
 
+  test('text fields use the tested border and fill in both themes', () {
+    for (final (theme, c) in [
+      (AppTheme.light(), greenhouseLightColors),
+      (AppTheme.dark(), greenhouseDarkColors),
+    ]) {
+      final fields = theme.inputDecorationTheme;
+      expect(fields.filled, isTrue);
+      expect(fields.fillColor, c.surface);
+      expect(fields.enabledBorder?.borderSide.color, c.border);
+      expect(fields.focusedBorder?.borderSide.color, c.primary);
+      expect(fields.floatingLabelStyle?.color, c.text);
+    }
+  });
+
   testWidgets('a product card does not overflow at 200% text', (tester) async {
     await pumpThemed(
       tester,

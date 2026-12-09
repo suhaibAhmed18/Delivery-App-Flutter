@@ -1,7 +1,46 @@
-import { Module } from '@nestjs/common';
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AuthGuard, ROLE_STORE, TOKEN_VERIFIER } from './auth/auth.guard.js';
+import type { RoleStore } from './auth/roles.js';
+import type { TokenVerifier } from './auth/token-verifier.js';
+import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
+import { MeController } from './me.controller.js';
 
-@Module({
-  controllers: [HealthController],
-})
-export class AppModule {}
+export interface AppDependencies {
+  readonly tokenVerifier: TokenVerifier;
+  readonly roleStore: RoleStore;
+  /** Requests per client address per window. Defaults to 120 a minute. */
+  readonly rateLimit?: { readonly limit: number; readonly windowMs: number };
+}
+
+@Module({})
+export class AppModule {
+  static register(deps: AppDependencies): DynamicModule {
+    const rateLimit = deps.rateLimit ?? { limit: 120, windowMs: 60_000 };
+    return {
+      module: AppModule,
+      imports: [
+        ThrottlerModule.forRoot({
+          throttlers: [
+            {
+              name: 'default',
+              limit: rateLimit.limit,
+              ttl: rateLimit.windowMs,
+            },
+          ],
+        }),
+      ],
+      controllers: [HealthController, MeController],
+      providers: [
+        { provide: TOKEN_VERIFIER, useValue: deps.tokenVerifier },
+        { provide: ROLE_STORE, useValue: deps.roleStore },
+        { provide: APP_FILTER, useClass: ErrorFilter },
+        // Order matters: rate limits apply before any token is checked.
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        { provide: APP_GUARD, useClass: AuthGuard },
+      ],
+    };
+  }
+}

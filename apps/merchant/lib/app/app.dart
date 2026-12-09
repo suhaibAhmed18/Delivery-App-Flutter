@@ -1,3 +1,4 @@
+import 'package:auth/auth.dart';
 import 'package:design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:merchant_app/l10n/app_localizations.dart';
@@ -6,9 +7,12 @@ import 'package:platform_kit/platform_kit.dart';
 /// The merchant app's root widget, in the Greenhouse theme with solid glass,
 /// for kitchen screens.
 class MerchantApp extends StatelessWidget {
-  const new({required this.flavor, super.key});
+  const new({required this.flavor, this.auth, super.key});
 
   final Flavor flavor;
+
+  /// Null when the build has no server settings.
+  final AuthRepository? auth;
 
   @override
   Widget build(BuildContext context) {
@@ -16,13 +20,26 @@ class MerchantApp extends StatelessWidget {
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        AuthLocalizations.delegate,
+      ],
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => GlassScope(
         mode: GlassMode.solid,
         child: FlavorBanner(flavor: flavor, child: child!),
       ),
-      home: const _Home(),
+      home: Builder(
+        builder: (context) => AuthGate(
+          repository: auth,
+          requirement: const RoleRequirement.anyOf({
+            AppRole.merchantOwner,
+            AppRole.merchantStaff,
+          }),
+          appName: AppLocalizations.of(context).appTitle,
+          home: (_) => const _Home(),
+        ),
+      ),
     );
   }
 }
@@ -52,6 +69,8 @@ class _Home extends StatelessWidget {
                   style: textTheme.bodyLarge,
                   textAlign: TextAlign.center,
                 ),
+                const SizedBox(height: 24),
+                const SignOutButton(),
               ],
             ),
           ),

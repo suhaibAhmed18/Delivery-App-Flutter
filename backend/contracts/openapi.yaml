@@ -23,8 +23,79 @@ paths:
                   status:
                     type: string
                     const: ok
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: The signed-in caller and the roles they hold right now.
+      description: >
+        Roles are read from the database on every request, so a revoked role
+        stops working at once. Staff roles (support, admin) are listed only
+        when the session has passed a second factor (aal2). The apps use this
+        to choose a home screen.
+      security:
+        - supabaseAccessToken: []
+      responses:
+        "200":
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, roles]
+                properties:
+                  userId:
+                    type: string
+                    format: uuid
+                  roles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoleGrant"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 components:
+  securitySchemes:
+    supabaseAccessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        A Supabase access token, signed with the project's asymmetric key
+        (ES256 or RS256). Tokens signed with a shared secret are refused.
+  responses:
+    Unauthenticated:
+      description: No token, or a token that is not valid and current.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RateLimited:
+      description: Too many requests from this address. Retry later.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
+    AppRole:
+      type: string
+      enum:
+        - customer
+        - courier
+        - merchant_owner
+        - merchant_staff
+        - support
+        - admin
+    RoleGrant:
+      type: object
+      required: [role, storeId]
+      properties:
+        role:
+          $ref: "#/components/schemas/AppRole"
+        storeId:
+          description: The store a merchant role applies to; null otherwise.
+          type: [string, "null"]
+          format: uuid
     OrderKind:
       type: string
       enum: [restaurant, retail, parcel]
@@ -78,6 +149,13 @@ components:
         - not_allowed
         - actor_not_permitted
         - stale_version
+        - bad_request
+        - unauthenticated
+        - forbidden
+        - mfa_required
+        - not_found
+        - rate_limited
+        - internal
     Error:
       type: object
       required: [code]
