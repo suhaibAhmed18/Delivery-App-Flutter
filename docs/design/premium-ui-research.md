@@ -1,6 +1,7 @@
 # Premium UI research and brand directions
 
 > Status: research for P1 (brand freeze). Written 9 Dec 2026; web sources read on 8 Dec 2026.
+> **Decision, 9 Dec 2026:** the owner reviewed the six directions as HTML mock-ups and chose **Greenhouse with a glass floating layer**. Section 6.8 records the decision, the glass research behind it (read on 9 Dec 2026) and the material specification. Sections 1 to 6.7 are kept as written, with the superseded recommendation marked.
 > Scope: customer, courier and merchant apps (Flutter 3.50.2) and the admin panel. Research and writing only; no app or package code was changed.
 > This is not legal advice. Items marked **COUNSEL** need a US lawyer before launch.
 
@@ -32,10 +33,10 @@
 1. **In the US in 2026, price honesty is the strongest premium signal available.** Unexpected fees would stop 54% of surveyed shoppers [V]. The FTC's orders against Grubhub and Instacart define what "clear" means: fee disclosures must be unavoidable, not behind a tap or an info icon, and in the same language as the claim [V]. No delivery app in Baymard's 2026 benchmark rated above mediocre [V]. A calm, itemised, never-jumping total is where this product can visibly beat the incumbents.
 2. **The leaders have converged on item-first universal search** across verticals (DoorDash 2023, Wolt January 2026, Uber April 2026) [V]. For six verticals, the home should be a quiet service picker plus one search that returns dishes, products and services, not six separate store lists.
 3. **Premium is restraint plus a few crafted moments.** One accent on tinted neutrals, numerals as heroes, continuous corners, spring motion that can be interrupted, haptics matched to motion, and a small set of hero objects (service tiles, the order tracker, the voucher) that get the animation budget. Apple's own guidance puts brand colour in content, not in navigation chrome [V].
-4. **Do not build on Liquid Glass refraction in Flutter yet.** Official support is unmerged and the leading package is a pre-release behind a preview engine flag [V]. Design a brand-owned "frosted" material from stable APIs (bounded blur, tint, hairline, soft shadow) with an opaque fallback. Linear did the same in native code [V].
+4. **Do not build on Liquid Glass refraction in Flutter yet.** (Still holds after the decision: the chosen glass is this brand-owned frosted material, specified in 6.8.) Official support is unmerged and the leading package is a pre-release behind a preview engine flag [V]. Design a brand-owned "frosted" material from stable APIs (bounded blur, tint, hairline, soft shadow) with an opaque fallback. Linear did the same in native code [V].
 5. **Most premium effects are safe on mid-range Android; live blur is the exception.** Superellipse corners, hero and container transitions, springs, small shaders, Rive, skeletons and haptics are safe. Backdrop blur must be budgeted (two or three small regions, never over the map). No published benchmark exists for the target phones, so every verdict needs a profiling pass [V that none exists].
 6. **Six directions are specified in section 6**, each with a contrast-checked palette (120 pairs, all pass WCAG AA), type pairing, icons, imagery, motion and voice, ready to become token sets: Hearth, Greenhouse, Supper Club, Relay, Jamboree and Folio.
-7. **Recommendation: build Hearth and Relay first as Widgetbook previews.** They sit at opposite ends of the main choice the client has to make (warm and culinary versus cool and precise), both work across all six verticals and all three apps, and both use fonts whose tabular figures are confirmed. Supper Club is the strongest "luxury" statement and should be the third if time allows.
+7. **Decision: Greenhouse, in glass (section 6.8).** The owner chose it on 9 Dec 2026 after seeing all six. The original recommendation, now superseded, was: build Hearth and Relay first as Widgetbook previews. They sit at opposite ends of the main choice the client has to make (warm and culinary versus cool and precise), both work across all six verticals and all three apps, and both use fonts whose tabular figures are confirmed. Supper Club is the strongest "luxury" statement and should be the third if time allows.
 
 ---
 
@@ -637,12 +638,92 @@ All six share one structure in `packages/design_system/tokens/tokens.json`, so t
 | Tabular figures confirmed | Yes (text face) | Yes (text face) | To test | Yes (both) | To test | To test |
 | Build risk | Low | Low | Medium | Low | High | Medium |
 
+> Superseded on 9 Dec 2026 by the owner's choice of Greenhouse (section 6.8). Kept for the record.
+
 **Build first: Hearth and Relay.**
 - They answer the client's biggest open question from opposite ends: is this brand about food and neighbourhood, or about reliable delivery of anything? The six verticals pull both ways, and seeing the same four screens in both will make the choice concrete.
 - Both hold up in all three apps and in dark mode, both tolerate average merchant photos, and both use text faces with confirmed tabular figures.
 - **Third, if time allows: Supper Club.** It is the clearest reading of "most premium" and tests whether the client wants dark-first. Jamboree and Folio follow, then Greenhouse, which is the least distinctive in the US market.
 
 The plan still calls for all six in Widgetbook. This order only decides which are built and reviewed first.
+
+### 6.8 Decision: Greenhouse, in glass
+
+**What was decided.** On 9 Dec 2026 the owner reviewed the six directions as static HTML mock-ups, rejected the flat versions as not premium enough, asked for research into modern glass interfaces, and then chose Greenhouse rendered with a glass floating layer. Greenhouse was then taken through nine customer screens, three courier screens, a merchant tablet board and three merchant phone screens, in dark and light. The mock-ups are throwaway HTML outside the repository; they are a visual reference, not Flutter code.
+
+**What this changes in this report.** The palette, type, icons and voice in 6.2 stand, with the light-theme changes below. The ranking in 6.7 is superseded. The risk named in 6.2 remains true: green is crowded in US delivery, so the glass material, Bricolage Grotesque and the citrus accent have to carry the distinctiveness.
+
+#### 6.8.1 What the glass research found
+
+Tags as in the rest of the report. "Derived" marks our own calculation or synthesis.
+
+1. **Glass is a layer, not a skin.** Apple's rule is that Liquid Glass belongs on controls and navigation floating above content, never in the content layer, and is used sparingly [V]. In every shipped delivery, grocery, ride-hail and travel app we could inspect, glass is confined to the floating layer (tab bar, search pill, mode switch, buttons over a hero photo); menus, product grids, prices, fee rows and codes sit on opaque surfaces [V for the App Store listings opened on 9 Dec 2026; the reading of materials from screenshots is ours].
+2. **Glass needs something behind it.** Over a flat background it shows nothing; it needs photos, a map, or an ambient gradient [V, NN/g and Figma guidance]. This is why the first light theme failed: white glass on an off-white screen.
+3. **What separates the 2025-26 look from 2020 glassmorphism** is edge refraction, a directional rim highlight, thicker frost on larger surfaces, tint that adapts to what is behind, concentric corners, a scroll-edge fade, and elements that morph [V, Apple's WWDC25 design sessions]. Apple publishes no pixel values apart from a 35% dimming layer under clear glass [V].
+4. **Only tint guarantees contrast.** Blur does not change the worst case: a white area behind glass is still white after blurring. White text needs a dark tint of about 54% over a worst-case white backdrop; near-black text needs a white tint of about 51% over worst-case black [derived, WCAG 2.x arithmetic]. Apple's 35% dim gives white text about 2.4:1 and is not a text guarantee [derived].
+5. **It must work with glass off.** iOS has Reduce Transparency and Increase Contrast, and iOS 27 added a user control from clear to tinted [V for the accessibility settings; S for the iOS 27 control]. Every glass element needs a solid twin with the same geometry.
+6. **The criticism is about legibility.** NN/g's review of iOS 26 found text over photos, controls blending into content and smaller targets [V]. One agency measured contrast as low as 1.5:1 in the beta [V, single-firm measurement, method not published]. We found no peer-reviewed legibility study of glass interfaces.
+7. **Courier and kitchen apps should be almost entirely solid.** Every courier app in the store is opaque with very large numerals and solid action buttons, and kitchen displays use solid colour blocks [V, App Store listings; V, Toast's KDS overview]. Reports that glass is hard to read in bright daylight are reviewer impressions, not measurements [U].
+8. **Light mode needs more help than dark.** Sources agree that on light backgrounds glass needs a coloured backdrop, a slightly darker hairline edge and a soft shadow to keep its shape [S, design blogs; values are starting points, not tested figures].
+
+#### 6.8.2 Material specification (values as used in the approved mock-ups)
+
+These are CSS values from the mock-ups. They are a starting point for the Flutter `GlassSurface` and must be tuned on devices.
+
+| Token | Dark | Light |
+| :--- | :--- | :--- |
+| `bg` | `#0E1712` (unchanged) | `#F2F6EE` (was `#F6F8F3`) |
+| Glass fill, small (pills, chips, round buttons) | `#0F1A14` at 44% | white at 54% |
+| Glass fill, large (sheets, pay bar, tab bar in light) | `#0F1A14` at 72% | white at 83% |
+| Blur and saturation, small / large | 20 px, 180% / 30 px, 190% | same |
+| Rim | 1 px gradient, white 52% at top-left fading to 3%, returning to 23% at bottom-right | 1 px white gradient plus an outer hairline of `#14231B` at 7% |
+| Top highlight | 1 px inset, white 24% | 1 px inset, white 100% |
+| Shadow | soft, wide, black 72% | two layers, tinted with the brand green (`#1F6B45` at 24 to 40%), plus a 1 px contact shadow |
+| Ambient backdrop | three slow blurred fields of primary and accent at 60% on `bg`, with 13% grain | mint `#6FD9A0`, amber `#FFD45C` and teal `#4FC79A` at 80% on a green-to-cream gradient, with 7% grain |
+| Solid cards on `bg` | `surface` with a 1 px inner outline | white, no outline, lifted by a 1 px ring at 5% and a soft shadow |
+| Primary button in light | n/a (flat `#6FD39B`) | gradient `#27805A` to `#1B5E3D` with a green shadow |
+| New-order edge (merchant) | accent `#F5CF57` | `#B87A00` (the accent is too pale on white) |
+
+**Contrast, recomputed for the changed light values (WCAG 2.x, by script):** text on the new `bg` 14.9:1; muted text 5.8:1; primary 5.9:1; border 3.2:1; white on the lightest part of the button gradient 4.9:1; the `#B87A00` edge 3.6:1 on white and 3.3:1 on `bg`. All pass their thresholds. The 120-pair table in 6.0 was not re-run; only these pairs changed.
+
+**Worst-case contrast of text on glass [derived]:** large dark glass over pure white 6.7:1; large light glass over pure black 11.0:1; small light glass over pure black 4.7:1. **Small dark glass over pure white is 2.7:1 and fails.** In the mock-ups small dark glass only sits over the dark ambient backdrop, the dark map and a hero photo with a gradient scrim, but the rating and time chips on the restaurant photo carry text and are not guaranteed. Fix before build: raise small dark glass to 54% or more wherever it carries text over merchant photos, or clamp the photo with a scrim.
+
+#### 6.8.3 Where glass goes, screen by screen
+
+| Screen | Glass | Solid |
+| :--- | :--- | :--- |
+| Home | Search field, Delivery / Pick-up switch, caption on the market photo, tab bar | Service tiles, product cards, cart button |
+| Aisle | Title pill, round buttons, category chips | Product grid, prices, stepper, cart button |
+| Product sheet | The sheet itself (large glass) over the dimmed aisle | Add / update button |
+| Checkout | Title pill and the bar holding the pay button | Every line item, fee row, tip option and the total |
+| Replacement approval | The approval sheet over the ambient backdrop | Approve and refund buttons |
+| Live tracking | Round map buttons, title pill, the arrival sheet | Progress segments; call and chat buttons |
+| Restaurant | Round buttons and the rating and time chips over the photo | Menu panel, items, prices, cart button |
+| Dine-in voucher | The voucher card | The QR, always on white |
+| Parcel | Title pill and the bar holding the book button | Address, size tiles, prohibited-items check, fare rows |
+| Courier offer | Two small pills over the map (status, today's earnings) | Offer sheet, pay figure, accept and decline |
+| Courier pick list, earnings | None | Everything |
+| Merchant board, new order, availability, payouts | None | Everything |
+
+Rules: one glass layer, never glass on glass; one filled primary action per screen; money, fees, legal text and codes are never on glass (this also keeps the fee disclosures in section 5 unambiguous).
+
+#### 6.8.4 Building it in Flutter
+
+- **Do not depend on a glass package for the foundation.** Official Liquid Glass support is still on a feature branch of `flutter/packages`; `liquid_glass_renderer` is 1.0.0-dev.3 and needs the preview Flutter GPU flag; `liquid_glass_widgets` 1.27.0 is the most credible third-party option and could sit behind our own widget later [V, pub.dev and GitHub on 9 Dec 2026].
+- **One `GlassSurface` widget in the design system, three tiers with identical geometry:** `full` (one shared backdrop capture per screen, blur, tint, rim, grain), `reduced` (no backdrop read: pre-blurred or gradient fake glass), `solid` (opaque surface, hairline). Feature code never calls `BackdropFilter` directly. This refines the blur budget in 7.2.
+- **Budget:** one backdrop capture per route; none inside scrolling lists; no live blur over the map (tinted clear glass there). On a Pixel 10 each independent backdrop filter cost a full-screen readback of about 115 mW, a second stacked layer broke the 120 Hz frame budget, and sharing one group cut the cost [V, the `liquid_glass_renderer` performance audit].
+- **Forced solid** under Reduce Transparency, high contrast, battery saver and on weak GPUs. iOS Reduce Transparency is not exposed by Flutter and needs a small platform channel [U, to confirm in implementation].
+- **Courier app defaults to `reduced`, merchant app to `solid`.**
+- **No measurement exists for our target phones** (Galaxy A35 or A55, Redmi Note 13, Pixel 7a). The published numbers are a Pixel 10 and iPhones [V]. A device pass on home, map and the checkout sheet, with glass off, reduced and full, is required before the direction is frozen.
+
+#### 6.8.5 Open items before P1 sign-off
+
+1. Fix small dark glass over photos (6.8.2).
+2. Device profiling on mid-range Android (6.8.4).
+3. Re-run the full contrast script with the changed light values and add the glass worst cases to it.
+4. Confirm Bricolage Grotesque's tabular figures in the font file (still open from 6.2).
+5. Trademark check on the name (still open from 6.0).
+6. Rebuild the reference screens in Flutter and Widgetbook, with goldens in all three glass tiers, light and dark. The HTML mock-ups cannot show real blur cost, text scaling to 200%, Spanish, or screen-reader behaviour.
 
 ---
 
@@ -871,6 +952,15 @@ Treat every item here as a lead to check, not a fact.
 
 ---
 
+**Glass research and the Greenhouse decision (section 6.8)**
+- The reading of which surfaces are glass in shipped apps comes from App Store screenshots, not from running the apps.
+- The 54% and 51% tint thresholds and all "worst-case" contrast figures are our own arithmetic.
+- Daylight legibility of glass: reviewer impressions only.
+- Whether iOS Reduce Transparency can be read from Flutter without a platform channel.
+- Glass performance on mid-range Android: no measurement found.
+- The iOS 27 clear-to-tinted control: press and a package's documentation, not Apple's own page.
+- The mock-ups were checked by eye in one desktop browser. They were not tested on a phone, with a screen reader, at 200% text, or in Spanish.
+
 ## 10. Sources
 
 All accessed 8 Dec 2026 unless noted. Sites that blocked access are listed at the end.
@@ -980,3 +1070,20 @@ All accessed 8 Dec 2026 unless noted. Sites that blocked access are listed at th
 - support.toasttab.com, riders.deliveroo.co.uk, help.deliveroo.com, helpdesk.tryotter.com, tock.zendesk.com, toogoodtogo.com
 - seattle.gov, mass.gov, oag.ca.gov, leginfo.legislature.ca.gov, federalregister.gov
 - m3.material.io (would not render), androidauthority.com, businesswire.com
+
+**Glass research (read 9 Dec 2026)**
+- Apple HIG, Materials: https://developer.apple.com/design/human-interface-guidelines/materials
+- Apple, Adopting Liquid Glass: https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass
+- Apple, Applying Liquid Glass to custom views: https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views
+- Apple WWDC25 sessions 219, 323 and 356: https://developer.apple.com/videos/play/wwdc2025/219/ , https://developer.apple.com/videos/play/wwdc2025/323/ , https://developer.apple.com/videos/play/wwdc2025/356/
+- Nielsen Norman Group, Glassmorphism: https://www.nngroup.com/articles/glassmorphism/
+- Infinum on iOS 26 accessibility: https://infinum.com/blog/apples-ios-26-liquid-glass-sleek-shiny-and-questionably-accessible/
+- iOS 27 changes (press): https://9to5mac.com/2026/06/12/ios-27-fixes-liquid-glass-and-not-just-with-a-slider/
+- Six Colors on transparency and contrast settings: https://sixcolors.com/post/2025/11/soaping-up-liquid-glass-less-transparency-more-contrast/
+- Glassmorphism background and light-mode guidance (blogs): https://hype4.academy/articles/design/glassmorphism-in-user-interfaces , https://webflow.com/blog/glassmorphism , https://blog.logrocket.com/ux-design/what-is-glassmorphism
+- Toast KDS overview: https://intercom.help/toast-central/en/articles/9623805-new-kds-experience-overview
+- App Store listings inspected for materials: DoorDash, Uber Eats, Instacart, Gopuff, Wolt, Kroger, Starbucks, Uber, Lyft, Airbnb (apps.apple.com/us)
+- Flutter Liquid Glass branch: https://github.com/flutter/packages/tree/liquid_glass
+- liquid_glass_renderer README and performance audit: https://github.com/whynotmake-it/flutter_liquid_glass/blob/main/packages/liquid_glass_renderer/README.md , https://github.com/whynotmake-it/flutter_liquid_glass/blob/main/packages/liquid_glass_renderer/example/tool/results/performance-audit.md
+- liquid_glass_widgets performance and platform notes: https://github.com/sdegenaar/liquid_glass_widgets/blob/main/docs/PERFORMANCE.md , https://github.com/sdegenaar/liquid_glass_widgets/blob/main/docs/PLATFORM_SUPPORT.md
+- Flutter BackdropFilter API: https://api.flutter.dev/flutter/widgets/BackdropFilter-class.html
