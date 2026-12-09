@@ -36,24 +36,30 @@ export interface TestDatabase {
   drop(): Promise<void>;
 }
 
+// Roles belong to the whole server, not one database, so two test files
+// setting up at once would both see a role missing and both create it. They
+// take turns under this lock, held on the server's own database.
+const SETUP_LOCK = 70_420_001;
+
 /** A fresh database with the shim and every migration applied, in order. */
 export async function createTestDatabase(): Promise<TestDatabase> {
   const name = `test_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
-  await withClient(serverUrl(), (admin) =>
-    admin.query(`create database ${name}`),
-  );
-
   const url = new URL(serverUrl());
   url.pathname = `/${name}`;
 
-  await withClient(url.toString(), async (client) => {
-    await client.query(readFileSync(SHIM, 'utf8'));
-    const migrations = readdirSync(MIGRATIONS_DIR)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
-    for (const file of migrations) {
-      await client.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
-    }
+  // The lock is released when the admin connection closes.
+  await withClient(serverUrl(), async (admin) => {
+    await admin.query('select pg_advisory_lock($1)', [SETUP_LOCK]);
+    await admin.query(`create database ${name}`);
+    await withClient(url.toString(), async (client) => {
+      await client.query(readFileSync(SHIM, 'utf8'));
+      const migrations = readdirSync(MIGRATIONS_DIR)
+        .filter((f) => f.endsWith('.sql'))
+        .sort();
+      for (const file of migrations) {
+        await client.query(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+      }
+    });
   });
 
   return {
