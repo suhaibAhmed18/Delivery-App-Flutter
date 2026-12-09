@@ -9,11 +9,13 @@ environment:
   flutter: ">=3.50.2"
 
 dependencies:
+  design_system: any
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
   intl: any
+  lucide_icons_flutter: ^4.0.5
   material_ui: ^1.13.0
   platform_kit: any
 

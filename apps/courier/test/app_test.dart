@@ -1,4 +1,5 @@
 import 'package:courier_app/app/app.dart';
+import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_kit/platform_kit.dart';
@@ -13,6 +14,14 @@ void main() {
 
     expect(find.text('Courier'), findsOneWidget);
     expect(find.text('Sign-in arrives in the next build.'), findsOneWidget);
+  });
+
+  testWidgets('wears the Greenhouse theme with reduced glass', (tester) async {
+    await tester.pumpWidget(const CourierApp(flavor: Flavor.prod));
+    final context = tester.element(find.text('Courier'));
+
+    expect(AppColors.of(context).primary, isNotNull);
+    expect(GlassScope.of(context), GlassMode.reduced);
   });
 
   testWidgets('follows a Spanish-language device', (tester) async {

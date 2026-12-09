@@ -6,11 +6,13 @@ environment:
 
 workspace:
   - packages/core
+  - packages/design_system
   - packages/domain
   - packages/platform_kit
   - apps/customer
   - apps/courier
   - apps/merchant
+  - tools/preview
 
 dev_dependencies:
   melos: ^8.10.2

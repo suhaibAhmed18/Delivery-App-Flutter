@@ -1,9 +1,10 @@
+import 'package:design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:merchant_app/l10n/app_localizations.dart';
 import 'package:platform_kit/platform_kit.dart';
 
-/// The merchant app's root widget. The theme is a placeholder until the
-/// brand tokens are chosen (P1).
+/// The merchant app's root widget, in the Greenhouse theme with solid glass,
+/// for kitchen screens.
 class MerchantApp extends StatelessWidget {
   const new({required this.flavor, super.key});
 
@@ -13,11 +14,14 @@ class MerchantApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-      theme: ThemeData(),
-      darkTheme: ThemeData(brightness: Brightness.dark),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      builder: (context, child) => FlavorBanner(flavor: flavor, child: child!),
+      builder: (context, child) => GlassScope(
+        mode: GlassMode.solid,
+        child: FlavorBanner(flavor: flavor, child: child!),
+      ),
       home: const _Home(),
     );
   }

@@ -76,14 +76,15 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed apps packages
+      - run: dart format --output=none --set-exit-if-changed apps packages tools
       - run: dart analyze --fatal-infos
       - name: Tests
         run: |
           for pkg in packages/core packages/domain; do
             (cd "$pkg" && dart test)
           done
-          for pkg in packages/platform_kit apps/customer apps/courier apps/merchant; do
+          for pkg in packages/platform_kit packages/design_system tools/preview \
+            apps/customer apps/courier apps/merchant; do
             (cd "$pkg" && flutter test)
           done
 

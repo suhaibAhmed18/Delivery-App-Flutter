@@ -1,25 +1,19 @@
 @import "tailwindcss";
+@import "./tokens.css";
 
-/* Placeholder colours until the design tokens (P1) generate these variables. */
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* Greenhouse roles as Tailwind colours: bg-background, text-muted and so on. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-background: var(--gh-bg);
+  --color-foreground: var(--gh-text);
+  --color-surface: var(--gh-surface);
+  --color-muted: var(--gh-text-muted);
+  --color-border: var(--gh-border);
+  --color-primary: var(--gh-primary);
+  --color-on-primary: var(--gh-on-primary);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--gh-bg);
+  color: var(--gh-text);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
