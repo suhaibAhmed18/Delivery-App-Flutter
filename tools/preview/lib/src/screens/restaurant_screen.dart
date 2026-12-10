@@ -233,6 +233,7 @@ class _MenuItem extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: MergeSemantics(
@@ -260,35 +261,39 @@ class _MenuItem extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpace.s12),
-            SizedBox.square(
-              dimension: 96,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: ProductImage(
-                      image: photo(item.photoId),
-                      placeholderIcon: AppIcons.restaurants,
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(AppRadius.md),
-                      ),
+            // The control sits under the photo, never over the dish.
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              // Right edges line up, so photos align from row to row
+              // whether the row shows Add or the wider stepper.
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SizedBox.square(
+                  dimension: 96,
+                  child: ProductImage(
+                    image: photo(item.photoId),
+                    placeholderIcon: AppIcons.restaurants,
+                    borderRadius: const BorderRadius.all(
+                      Radius.circular(AppRadius.md),
                     ),
                   ),
-                  Positioned(
-                    right: -2,
-                    bottom: -2,
-                    child: ListenableBuilder(
-                      listenable: basket,
-                      builder: (context, _) => QuantityControl(
-                        quantity: basket.quantityOf(item.id),
-                        labels: quantityLabels(item),
-                        onAdd: () => basket.add(item.id),
-                        onRemove: () => basket.remove(item.id),
-                      ),
+                ),
+                const SizedBox(height: AppSpace.s8),
+                // Fixed height, so the row does not jump when Add becomes
+                // the stepper.
+                SizedBox(
+                  height: AppSize.minTarget,
+                  child: ListenableBuilder(
+                    listenable: basket,
+                    builder: (context, _) => QuantityControl(
+                      quantity: basket.quantityOf(item.id),
+                      labels: quantityLabels(item),
+                      onAdd: () => basket.add(item.id),
+                      onRemove: () => basket.remove(item.id),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
