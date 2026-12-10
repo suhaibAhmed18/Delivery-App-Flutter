@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:auth/auth.dart';
@@ -13,7 +14,13 @@ class _Session extends Mock implements Session;
 
 class _Refreshed extends Mock implements AuthResponse;
 
+class _User extends Mock implements User;
+
+class _Updated extends Mock implements UserResponse;
+
 void main() {
+  setUpAll(() => registerFallbackValue(UserAttributes()));
+
   late _GoTrue auth;
   late List<http.Request> requests;
 
@@ -30,13 +37,6 @@ void main() {
     }),
   );
 
-  void sendFails(Object error) => when(
-    () => auth.signInWithOtp(
-      email: any(named: 'email'),
-      shouldCreateUser: any(named: 'shouldCreateUser'),
-    ),
-  ).thenThrow(error);
-
   setUp(() {
     auth = _GoTrue();
     requests = [];
@@ -46,86 +46,292 @@ void main() {
     when(() => auth.signOut()).thenAnswer((_) async {});
   });
 
-  group('sendCode', () {
-    test('creates accounts only where sign-up is allowed', () async {
-      when(
-        () => auth.signInWithOtp(
-          email: any(named: 'email'),
-          shouldCreateUser: any(named: 'shouldCreateUser'),
-        ),
-      ).thenAnswer((_) async {});
+  Matcher fails(AuthFailure failure) =>
+      throwsA(isA<AuthError>().having((e) => e.failure, 'failure', failure));
 
-      await repository(allowSignUp: false).sendCode('a@example.com');
-      verify(
-        () =>
-            auth.signInWithOtp(email: 'a@example.com', shouldCreateUser: false),
-      ).called(1);
-    });
+  group('sign in', () {
+    void signInFails(Object error) => when(
+      () => auth.signInWithPassword(
+        email: any(named: 'email'),
+        password: any(named: 'password'),
+      ),
+    ).thenThrow(error);
 
-    test('does not reveal that an email has no account', () async {
-      sendFails(
+    test('a wrong email or password is one failure', () async {
+      signInFails(
         const AuthApiException(
-          'Signups not allowed for otp',
-          statusCode: '422',
-          code: 'otp_disabled',
+          'Invalid login credentials',
+          statusCode: '400',
+          code: 'invalid_credentials',
         ),
       );
       await expectLater(
-        repository(allowSignUp: false).sendCode('nobody@example.com'),
-        completes,
+        repository().signIn(email: 'a@example.com', password: 'x'),
+        fails(AuthFailure.wrongPassword),
+      );
+    });
+
+    test('a banned account answers like a wrong password', () async {
+      signInFails(
+        const AuthApiException(
+          'User is banned',
+          statusCode: '400',
+          code: 'user_banned',
+        ),
+      );
+      await expectLater(
+        repository().signIn(email: 'a@example.com', password: 'x'),
+        fails(AuthFailure.wrongPassword),
+      );
+    });
+
+    test('says when the email is not confirmed yet', () async {
+      signInFails(
+        const AuthApiException(
+          'Email not confirmed',
+          statusCode: '400',
+          code: 'email_not_confirmed',
+        ),
+      );
+      await expectLater(
+        repository().signIn(email: 'a@example.com', password: 'x'),
+        fails(AuthFailure.emailNotConfirmed),
       );
     });
 
     test('reports rate limits and network failures', () async {
-      sendFails(const AuthApiException('slow down', statusCode: '429'));
+      signInFails(const AuthApiException('slow down', statusCode: '429'));
       await expectLater(
-        repository().sendCode('a@example.com'),
-        throwsA(
-          isA<AuthError>().having(
-            (e) => e.failure,
-            'failure',
-            AuthFailure.tooManyAttempts,
-          ),
+        repository().signIn(email: 'a@example.com', password: 'x'),
+        fails(AuthFailure.tooManyAttempts),
+      );
+      signInFails(AuthRetryableFetchException());
+      await expectLater(
+        repository().signIn(email: 'a@example.com', password: 'x'),
+        fails(AuthFailure.network),
+      );
+    });
+  });
+
+  group('sign up', () {
+    void signUpFails(Object error) => when(
+      () => auth.signUp(
+        email: any(named: 'email'),
+        password: any(named: 'password'),
+      ),
+    ).thenThrow(error);
+
+    test('does not reveal that an email is taken', () async {
+      signUpFails(
+        const AuthApiException(
+          'User already registered',
+          statusCode: '422',
+          code: 'user_already_exists',
         ),
       );
-      sendFails(AuthRetryableFetchException());
       await expectLater(
-        repository().sendCode('a@example.com'),
-        throwsA(
-          isA<AuthError>().having(
-            (e) => e.failure,
-            'failure',
-            AuthFailure.network,
-          ),
+        repository().signUp(email: 'a@example.com', password: 'x'),
+        completes,
+      );
+    });
+
+    test('reports a password the server finds weak', () async {
+      signUpFails(
+        const AuthApiException(
+          'Password is too weak',
+          statusCode: '422',
+          code: 'weak_password',
+        ),
+      );
+      await expectLater(
+        repository().signUp(email: 'a@example.com', password: 'x'),
+        fails(AuthFailure.weakPassword),
+      );
+    });
+
+    test('is refused where the app does not allow it', () async {
+      await expectLater(
+        repository(allowSignUp: false)
+            .signUp(email: 'a@example.com', password: 'x'),
+        fails(AuthFailure.unknown),
+      );
+      verifyNever(
+        () => auth.signUp(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
         ),
       );
     });
   });
 
-  test('a wrong or expired code is invalidCode', () async {
+  group('codes', () {
+    void verifyFails(OtpType type) =>
+        when(
+          () => auth.verifyOTP(
+            email: any(named: 'email'),
+            token: any(named: 'token'),
+            type: type,
+          ),
+        ).thenThrow(
+          const AuthApiException(
+            'Token has expired or is invalid',
+            statusCode: '403',
+            code: 'otp_expired',
+          ),
+        );
+
+    void verifyWorks(OtpType type) => when(
+      () => auth.verifyOTP(
+        email: any(named: 'email'),
+        token: any(named: 'token'),
+        type: type,
+      ),
+    ).thenAnswer((_) async => AuthResponse());
+
+    Future<void> confirm() => repository().confirmEmail(
+      email: 'a@example.com',
+      code: '123456',
+      password: 'Brand-New-Pass-42',
+    );
+
+    test('confirming makes the password typed at sign-up the one', () async {
+      verifyWorks(OtpType.signup);
+      when(() => auth.updateUser(any())).thenAnswer((_) async => _Updated());
+      await confirm();
+      final sent =
+          verify(() => auth.updateUser(captureAny())).captured.single
+              as UserAttributes;
+      expect(sent.password, 'Brand-New-Pass-42');
+      verifyNever(() => auth.signOut());
+    });
+
+    test('confirming is fine when the password is already that one', () async {
+      verifyWorks(OtpType.signup);
+      when(() => auth.updateUser(any())).thenThrow(
+        const AuthApiException(
+          'New password should be different from the old password.',
+          statusCode: '422',
+          code: 'same_password',
+        ),
+      );
+      await confirm();
+      verifyNever(() => auth.signOut());
+    });
+
+    test('confirming signs out when the password could not be set', () async {
+      verifyWorks(OtpType.signup);
+      when(() => auth.updateUser(any()))
+          .thenThrow(AuthRetryableFetchException());
+      await expectLater(confirm(), fails(AuthFailure.network));
+      verify(() => auth.signOut()).called(1);
+    });
+
+    test('a confirmation code is checked as a sign-up code', () async {
+      verifyFails(OtpType.signup);
+      await expectLater(
+        repository().confirmEmail(email: 'a@example.com', code: '000000'),
+        fails(AuthFailure.invalidCode),
+      );
+    });
+
+    test('a reset code is checked as a recovery code', () async {
+      verifyFails(OtpType.recovery);
+      await expectLater(
+        repository().verifyResetCode(email: 'a@example.com', code: '000000'),
+        fails(AuthFailure.invalidCode),
+      );
+    });
+
+    test('the new password must differ from the old one', () async {
+      when(() => auth.updateUser(any())).thenThrow(
+        const AuthApiException(
+          'New password should be different from the old password.',
+          statusCode: '422',
+          code: 'same_password',
+        ),
+      );
+      await expectLater(
+        repository().setNewPassword('Same-Old-Pass-1'),
+        fails(AuthFailure.samePassword),
+      );
+    });
+  });
+
+  test('a reset session reaches the app once the password is saved', () async {
+    final user = _User();
+    when(() => user.id).thenReturn('u1');
+    final session = _Session();
+    when(() => session.user).thenReturn(user);
+    when(() => auth.currentUser).thenReturn(null);
+    final events = StreamController<AuthState>.broadcast();
+    addTearDown(events.close);
+    when(() => auth.onAuthStateChange).thenAnswer((_) => events.stream);
     when(
       () => auth.verifyOTP(
         email: any(named: 'email'),
         token: any(named: 'token'),
-        type: OtpType.email,
+        type: OtpType.recovery,
       ),
-    ).thenThrow(
-      const AuthApiException(
-        'Token has expired or is invalid',
-        statusCode: '403',
-        code: 'otp_expired',
+    ).thenAnswer((_) async => AuthResponse());
+    when(() => auth.updateUser(any())).thenAnswer((_) async => _Updated());
+
+    final repo = repository();
+    final ids = <String?>[];
+    final subscription = repo.userIdChanges.listen(ids.add);
+    addTearDown(subscription.cancel);
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+    await settle();
+
+    await repo.verifyResetCode(email: 'a@example.com', code: '123456');
+    events
+      ..add(AuthState(AuthChangeEvent.passwordRecovery, session))
+      // A token refresh while the new password is still being typed.
+      ..add(AuthState(AuthChangeEvent.tokenRefreshed, session));
+    await settle();
+    expect(ids, [null]);
+
+    await repo.setNewPassword('Brand-New-Pass-42');
+    events.add(AuthState(AuthChangeEvent.userUpdated, session));
+    await settle();
+    expect(ids, [null, 'u1']);
+
+    events.add(AuthState(AuthChangeEvent.tokenRefreshed, session));
+    await settle();
+    expect(ids, [null, 'u1', 'u1']);
+  });
+
+  test('a reset session ends with a sign-out', () async {
+    final events = StreamController<AuthState>.broadcast();
+    addTearDown(events.close);
+    when(() => auth.currentUser).thenReturn(null);
+    when(() => auth.onAuthStateChange).thenAnswer((_) => events.stream);
+    when(
+      () => auth.verifyOTP(
+        email: any(named: 'email'),
+        token: any(named: 'token'),
+        type: OtpType.recovery,
       ),
-    );
-    await expectLater(
-      repository().verifyCode(email: 'a@example.com', code: '000000'),
-      throwsA(
-        isA<AuthError>().having(
-          (e) => e.failure,
-          'failure',
-          AuthFailure.invalidCode,
-        ),
-      ),
-    );
+    ).thenAnswer((_) async => AuthResponse());
+    final user = _User();
+    when(() => user.id).thenReturn('u1');
+    final session = _Session();
+    when(() => session.user).thenReturn(user);
+
+    final repo = repository();
+    final ids = <String?>[];
+    final subscription = repo.userIdChanges.listen(ids.add);
+    addTearDown(subscription.cancel);
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+    await settle();
+
+    await repo.verifyResetCode(email: 'a@example.com', code: '123456');
+    // The session expires before a new password is saved.
+    events.add(const AuthState(AuthChangeEvent.signedOut, null));
+    await settle();
+    // A later sign-in is not mistaken for the reset.
+    events.add(AuthState(AuthChangeEvent.signedIn, session));
+    await settle();
+    expect(ids, [null, null, 'u1']);
   });
 
   group('loadRoles', () {

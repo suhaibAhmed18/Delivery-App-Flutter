@@ -6,22 +6,39 @@ import 'dart:async';
 import 'package:auth/src/auth_repository.dart';
 import 'package:auth/src/roles.dart';
 
-/// Signs in whoever enters [validCode]; [roles] are what the service reports.
+/// Behaves like the auth server: [accounts] (email to password) can sign
+/// in, new accounts wait for [validCode], and nothing reveals whether an
+/// email has an account. [roles] are what the service reports.
 class FakeAuthRepository implements AuthRepository {
   new({
     this.roles = const [RoleGrant(AppRole.customer)],
     String? signedInAs,
+    this.allowSignUp = true,
     this.validCode = '123456',
-  }) : _userId = signedInAs;
+    Map<String, String>? accounts,
+  }) : _userId = signedInAs,
+       accounts = accounts ?? {'sam@example.com': 'Correct-Horse-9'};
 
   List<RoleGrant> roles;
   final String validCode;
 
+  @override
+  final bool allowSignUp;
+
+  /// Confirmed accounts: email to password.
+  final Map<String, String> accounts;
+
+  /// Accounts waiting for their email to be confirmed.
+  final unconfirmed = <String, String>{};
+
+  /// Every email a code went to, in order.
+  final sentCodes = <String>[];
+
   /// When set, the next call fails with it.
   AuthFailure? failNext;
 
-  final sentCodes = <String>[];
   String? _userId;
+  String? _resetting;
   final _changes = StreamController<String?>.broadcast();
 
   @override
@@ -37,18 +54,81 @@ class FakeAuthRepository implements AuthRepository {
     }
   }
 
+  void _signInAs(String email) {
+    _userId = 'user-$email';
+    _changes.add(_userId);
+  }
+
   @override
-  Future<void> sendCode(String email) async {
+  Future<void> signIn({required String email, required String password}) async {
     _maybeFail();
+    if (accounts[email] == password) return _signInAs(email);
+    if (unconfirmed[email] == password) {
+      throw const AuthError(AuthFailure.emailNotConfirmed);
+    }
+    throw const AuthError(AuthFailure.wrongPassword);
+  }
+
+  @override
+  Future<void> signUp({required String email, required String password}) async {
+    _maybeFail();
+    if (accounts.containsKey(email)) return;
+    // Like the server: a repeat sign-up keeps the first password.
+    unconfirmed.putIfAbsent(email, () => password);
     sentCodes.add(email);
   }
 
   @override
-  Future<void> verifyCode({required String email, required String code}) async {
+  Future<void> resendConfirmation(String email) async {
     _maybeFail();
-    if (code != validCode) throw const AuthError(AuthFailure.invalidCode);
-    _userId = 'user-$email';
-    _changes.add(_userId);
+    if (unconfirmed.containsKey(email)) sentCodes.add(email);
+  }
+
+  @override
+  Future<void> confirmEmail({
+    required String email,
+    required String code,
+    String? password,
+  }) async {
+    _maybeFail();
+    final first = unconfirmed[email];
+    if (first == null || code != validCode) {
+      throw const AuthError(AuthFailure.invalidCode);
+    }
+    unconfirmed.remove(email);
+    accounts[email] = password ?? first;
+    _signInAs(email);
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    _maybeFail();
+    if (accounts.containsKey(email)) sentCodes.add(email);
+  }
+
+  @override
+  Future<void> verifyResetCode({
+    required String email,
+    required String code,
+  }) async {
+    _maybeFail();
+    if (!accounts.containsKey(email) || code != validCode) {
+      throw const AuthError(AuthFailure.invalidCode);
+    }
+    _resetting = email;
+  }
+
+  @override
+  Future<void> setNewPassword(String password) async {
+    _maybeFail();
+    final email = _resetting;
+    if (email == null) throw const AuthError(AuthFailure.unknown);
+    if (accounts[email] == password) {
+      throw const AuthError(AuthFailure.samePassword);
+    }
+    accounts[email] = password;
+    _resetting = null;
+    _signInAs(email);
   }
 
   @override
@@ -59,6 +139,7 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {
+    _resetting = null;
     _userId = null;
     _changes.add(null);
   }

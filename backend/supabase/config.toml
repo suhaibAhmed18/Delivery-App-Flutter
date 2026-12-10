@@ -236,16 +236,20 @@ otp_expiry = 600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Sign-in is by code only (the apps do not open links), so both sign-in
-# emails carry the code and no link. Copy the same template into the hosted
-# project's Magic Link and Confirm signup emails.
+# The apps and the admin do not open links, so every auth email carries a
+# 6-digit code and no link. Copy these templates into the hosted project's
+# Magic Link, Confirm signup and Reset password emails.
 [auth.email.template.magic_link]
 subject = "Your sign-in code"
 content_path = "./supabase/templates/sign_in_code.html"
 
 [auth.email.template.confirmation]
-subject = "Your sign-in code"
-content_path = "./supabase/templates/sign_in_code.html"
+subject = "Confirm your email"
+content_path = "./supabase/templates/confirm_email.html"
+
+[auth.email.template.recovery]
+subject = "Reset your password"
+content_path = "./supabase/templates/reset_password.html"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]

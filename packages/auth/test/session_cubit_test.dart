@@ -31,7 +31,10 @@ void main() {
       build: () => SessionCubit(repository),
       act: (cubit) async {
         await Future<void>.delayed(Duration.zero);
-        await repository.verifyCode(email: 'sam@example.com', code: '123456');
+        await repository.signIn(
+          email: 'sam@example.com',
+          password: 'Correct-Horse-9',
+        );
         await Future<void>.delayed(Duration.zero);
         await cubit.signOut();
       },

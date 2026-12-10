@@ -24,7 +24,7 @@ void main() {
 
     expect(find.text('Merchant'), findsOneWidget);
     expect(find.text('Sign in'), findsWidgets);
-    expect(find.text('Email me a code'), findsOneWidget);
+    expect(find.text('Forgot password?'), findsOneWidget);
   });
 
   testWidgets('wears the Greenhouse theme with solid glass', (tester) async {
@@ -75,7 +75,7 @@ void main() {
     expect(find.text(_signedIn), findsOneWidget);
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
-    expect(find.text('Email me a code'), findsOneWidget);
+    expect(find.text('Forgot password?'), findsOneWidget);
   });
 
   testWidgets('keeps out an account without the merchant role', (tester) async {

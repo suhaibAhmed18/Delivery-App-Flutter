@@ -1,5 +1,5 @@
-/// Sign-in by emailed code, the session kept in the Keychain or Keystore, and
-/// a gate that shows each app only to the roles it is for.
+/// Sign-in by email and password, the session kept in the Keychain or
+/// Keystore, and a gate that shows each app only to the roles it is for.
 library;
 
 export 'l10n/auth_localizations.dart';

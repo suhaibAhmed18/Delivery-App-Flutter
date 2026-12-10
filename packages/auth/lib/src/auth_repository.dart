@@ -7,10 +7,23 @@ import 'package:auth/src/secure_session_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Why a sign-in step failed, in terms the screen can explain.
+/// Why an auth step failed, in terms the screen can explain.
 enum AuthFailure {
   invalidEmail,
   invalidCode,
+
+  /// The email or the password is wrong. Never says which.
+  wrongPassword,
+  passwordRequired,
+
+  /// Too short, or missing a lower or upper case letter or a digit.
+  weakPassword,
+
+  /// The new password is the one the account already has.
+  samePassword,
+
+  /// The password was right but the email is not confirmed yet.
+  emailNotConfirmed,
   tooManyAttempts,
   network,
   unknown,
@@ -26,17 +39,47 @@ final class AuthError implements Exception {
   String toString() => 'AuthError(${failure.name})';
 }
 
-/// Sign-in, the session and the caller's roles.
+/// Sign-in by email and password, the session and the caller's roles.
+///
+/// Answers never show whether an email has an account: creating an account
+/// for a taken email and resetting the password of an unknown one both
+/// succeed without sending anything.
 abstract interface class AuthRepository {
   /// The signed-in user's id, or null. Emits the current value first and
   /// then every change, including a sign-out forced by an expired session.
   Stream<String?> get userIdChanges;
 
-  /// Emails a one-time code to [email].
-  Future<void> sendCode(String email);
+  /// Whether this app offers to create accounts. Off in the courier and
+  /// merchant apps: those accounts are set up by staff.
+  bool get allowSignUp;
 
-  /// Signs in with the code sent to [email].
-  Future<void> verifyCode({required String email, required String code});
+  Future<void> signIn({required String email, required String password});
+
+  /// Creates an account and emails a code that confirms the address.
+  Future<void> signUp({required String email, required String password});
+
+  /// Emails a new code confirming [email].
+  Future<void> resendConfirmation(String email);
+
+  /// Confirms [email] with its code, which signs the user in, then makes
+  /// [password] (the one typed at sign-up, if any) the account's password.
+  Future<void> confirmEmail({
+    required String email,
+    required String code,
+    String? password,
+  });
+
+  /// Emails a code that lets the account's owner set a new password.
+  Future<void> sendPasswordReset(String email);
+
+  /// Checks the reset code. The user is signed in for [setNewPassword] but
+  /// [userIdChanges] reports it only once the new password is set. A session
+  /// left without a new password (the app was closed) is still a fair
+  /// sign-in: the code proves the email, as an emailed sign-in code does.
+  Future<void> verifyResetCode({required String email, required String code});
+
+  /// Sets the password of the signed-in user.
+  Future<void> setNewPassword(String password);
 
   /// The caller's roles, read fresh from the service.
   Future<List<RoleGrant>> loadRoles();
@@ -74,7 +117,7 @@ Future<AuthRepository?> startAuth({
     authOptions: const FlutterAuthClientOptions(
       localStorage: SecureSessionStorage(),
       pkceAsyncStorage: SecureVerifierStorage(),
-      // Sign-in is by code only; links that open the app are not sessions.
+      // Codes are typed into the app; links that open it are not sessions.
       detectSessionInUri: false,
     ),
   );
@@ -96,12 +139,16 @@ final class SupabaseAuthRepository implements AuthRepository {
   final GoTrueClient auth;
   final Uri apiUrl;
 
-  /// Whether a new email becomes a customer account. Off in the courier and
-  /// merchant apps: those accounts are created by staff.
+  @override
   final bool allowSignUp;
   final http.Client _client;
 
   static const _timeout = Duration(seconds: 15);
+
+  /// From an accepted reset code until the new password is saved or the
+  /// user signs out. The user has a session but stays on the reset screen,
+  /// even when that session's token is refreshed meanwhile.
+  bool _resetting = false;
 
   @override
   Stream<String?> get userIdChanges async* {
@@ -110,31 +157,96 @@ final class SupabaseAuthRepository implements AuthRepository {
         // A refresh token that no longer works signs the user out; the
         // signedOut event carries that, so stream errors add nothing here.
         .handleError((Object _) {})
+        .where((state) {
+          final event = state.event;
+          // A reset code signs the user in before the new password is set.
+          if (event == AuthChangeEvent.passwordRecovery) return false;
+          // The new password is saved, or the session ended.
+          if (event == AuthChangeEvent.userUpdated ||
+              event == AuthChangeEvent.signedOut) {
+            _resetting = false;
+            return true;
+          }
+          return !_resetting;
+        })
         .map((state) => state.session?.user.id);
   }
 
   @override
-  Future<void> sendCode(String email) async {
+  Future<void> signIn({required String email, required String password}) =>
+      _call(() => auth.signInWithPassword(email: email, password: password));
+
+  @override
+  Future<void> signUp({required String email, required String password}) async {
+    if (!allowSignUp) throw const AuthError(AuthFailure.unknown);
+    await _call(
+      () => auth.signUp(email: email, password: password),
+      // Only a server with email confirmation off says the email is taken.
+      // Answer as if it worked, as the server does when it is on.
+      ignore: const {'user_already_exists', 'email_exists'},
+    );
+  }
+
+  @override
+  Future<void> resendConfirmation(String email) =>
+      _call(() => auth.resend(type: OtpType.signup, email: email));
+
+  @override
+  Future<void> confirmEmail({
+    required String email,
+    required String code,
+    String? password,
+  }) async {
+    await _call(
+      () => auth.verifyOTP(email: email, token: code, type: OtpType.signup),
+    );
+    if (password == null) return;
     try {
-      await auth
-          .signInWithOtp(email: email, shouldCreateUser: allowSignUp)
-          .timeout(_timeout);
-    } on AuthException catch (e) {
-      // Without sign-up, an unknown email is refused. Answer as if a code was
-      // sent, so the screen does not reveal which emails have accounts.
-      if (e.code == 'otp_disabled' || e.code == 'signup_disabled') return;
-      throw AuthError(_failureOf(e));
-    } on Object catch (e) {
-      throw AuthError(_failureOf(e));
+      await _call(
+        () => auth.updateUser(UserAttributes(password: password)),
+        // Usual case: one sign-up, so the password is already this one.
+        ignore: const {'same_password'},
+      );
+    } on AuthError {
+      // Do not stay signed in to an account whose password may be someone
+      // else's. Signing in again, or a reset, sorts it out.
+      await signOut();
+      rethrow;
     }
   }
 
   @override
-  Future<void> verifyCode({required String email, required String code}) async {
+  Future<void> sendPasswordReset(String email) =>
+      _call(() => auth.resetPasswordForEmail(email));
+
+  @override
+  Future<void> verifyResetCode({
+    required String email,
+    required String code,
+  }) async {
+    await _call(
+      () => auth.verifyOTP(email: email, token: code, type: OtpType.recovery),
+    );
+    _resetting = true;
+  }
+
+  @override
+  Future<void> setNewPassword(String password) async {
+    await _call(() => auth.updateUser(UserAttributes(password: password)));
+    _resetting = false;
+  }
+
+  /// Runs one auth call with a timeout and turns its failure into an
+  /// [AuthError]. Error codes in [ignore] count as success.
+  Future<void> _call(
+    Future<Object?> Function() request, {
+    Set<String> ignore = const {},
+  }) async {
     try {
-      await auth
-          .verifyOTP(email: email, token: code, type: OtpType.email)
-          .timeout(_timeout);
+      await request().timeout(_timeout);
+    } on AuthException catch (e) {
+      if (ignore.contains(e.code)) return;
+      throw AuthError(_failureOf(e));
     } on Object catch (e) {
       throw AuthError(_failureOf(e));
     }
@@ -188,6 +300,7 @@ final class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {
+    _resetting = false;
     try {
       await auth.signOut().timeout(_timeout);
     } on Object {
@@ -205,6 +318,14 @@ final class SupabaseAuthRepository implements AuthRepository {
       code: 'over_email_send_rate_limit' || 'over_request_rate_limit',
     ) =>
       AuthFailure.tooManyAttempts,
+    // A banned account answers like a wrong password, so neither shows
+    // that the email has an account.
+    AuthException(code: 'invalid_credentials' || 'user_banned') =>
+      AuthFailure.wrongPassword,
+    AuthException(code: 'email_not_confirmed') => AuthFailure.emailNotConfirmed,
+    AuthWeakPasswordException() ||
+    AuthException(code: 'weak_password') => AuthFailure.weakPassword,
+    AuthException(code: 'same_password') => AuthFailure.samePassword,
     AuthException(code: 'otp_expired') => AuthFailure.invalidCode,
     AuthException(code: 'validation_failed' || 'email_address_invalid') =>
       AuthFailure.invalidEmail,

@@ -21,6 +21,8 @@ abstract final class AppIcons {
   static const IconData add = LucideIcons.plus;
   static const IconData remove = LucideIcons.minus;
   static const IconData check = LucideIcons.check;
+  static const IconData show = LucideIcons.eye;
+  static const IconData hide = LucideIcons.eyeOff;
   static const IconData favourite = LucideIcons.heart;
   static const IconData call = LucideIcons.phone;
   static const IconData chat = LucideIcons.messageCircle;
