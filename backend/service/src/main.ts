@@ -6,6 +6,7 @@ import { PgRoleStore } from './auth/roles.js';
 import { supabaseTokenVerifier } from './auth/token-verifier.js';
 import { configureApp } from './bootstrap.js';
 import { loadConfig } from './config.js';
+import { PgHomeReader } from './modules/browse/pg-home-reader.js';
 
 async function bootstrap() {
   const config = loadConfig();
@@ -24,6 +25,7 @@ async function bootstrap() {
     AppModule.register({
       tokenVerifier: supabaseTokenVerifier(config.supabaseUrl),
       roleStore: new PgRoleStore(pool),
+      homeReader: new PgHomeReader(pool),
     }),
   );
   configureApp(app, config);

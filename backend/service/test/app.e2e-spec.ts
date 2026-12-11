@@ -19,6 +19,12 @@ import {
 import type { RoleGrant, RoleStore } from '../src/auth/roles.js';
 import { TokenVerifier } from '../src/auth/token-verifier.js';
 import { configureApp } from '../src/bootstrap.js';
+import {
+  type GeoPoint,
+  type Home,
+  type HomeReader,
+  verticalTiles,
+} from '../src/modules/browse/home.js';
 
 const ISSUER = 'https://project.supabase.co/auth/v1';
 const USER = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -58,6 +64,16 @@ function token(options: TokenOptions = {}): Promise<string> {
     .setIssuedAt()
     .setExpirationTime(options.expires ?? '5m')
     .sign(options.key ?? signingKey);
+}
+
+class FakeHome implements HomeReader {
+  asked: GeoPoint[] = [];
+  fail = false;
+  async home(point: GeoPoint): Promise<Home> {
+    if (this.fail) throw new Error('relation "zones" does not exist');
+    this.asked.push(point);
+    return { deliverable: true, verticals: verticalTiles(true), stores: [] };
+  }
 }
 
 class FakeRoles implements RoleStore {
@@ -102,6 +118,7 @@ async function start(
           ISSUER,
         ),
         roleStore: roles,
+        homeReader: new FakeHome(),
         ...overrides,
       }),
     ],
@@ -324,6 +341,56 @@ describe('service (e2e)', () => {
       expect(big.status).toBe(413);
       expect(big.body).toEqual({ code: 'bad_request' });
     });
+  });
+});
+
+describe('home (e2e)', () => {
+  let app: NestExpressApplication;
+  let home: FakeHome;
+  const http = () => request(app.getHttpServer() as App);
+
+  beforeEach(async () => {
+    home = new FakeHome();
+    app = await start(new FakeRoles(), { homeReader: home });
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('is open to guests and reads the point it was given', async () => {
+    const res = await http()
+      .get('/v1/home?lat=30.2672&lng=-97.7431')
+      .expect(200);
+    expect(res.body).toEqual({
+      deliverable: true,
+      verticals: verticalTiles(true),
+      stores: [],
+    });
+    expect(home.asked).toEqual([{ lat: 30.2672, lng: -97.7431 }]);
+  });
+
+  it.each([
+    ['no point', ''],
+    ['no longitude', '?lat=30.2'],
+    ['a word', '?lat=north&lng=-97.7'],
+    ['an exponent', '?lat=3e1&lng=-97.7'],
+    ['a latitude past the pole', '?lat=90.5&lng=-97.7'],
+    ['a longitude past the date line', '?lat=30.2&lng=-180.1'],
+    ['a repeated parameter', '?lat=30.2&lat=30.3&lng=-97.7'],
+    ['an empty value', '?lat=&lng=-97.7'],
+  ])('refuses %s', async (_, query) => {
+    await http()
+      .get(`/v1/home${query}`)
+      .expect(400)
+      .expect({ code: 'bad_request' });
+    expect(home.asked).toEqual([]);
+  });
+
+  it('hides database errors behind a bare code', async () => {
+    home.fail = true;
+    const res = await http().get('/v1/home?lat=30.2&lng=-97.7').expect(500);
+    expect(res.body).toEqual({ code: 'internal' });
   });
 });
 

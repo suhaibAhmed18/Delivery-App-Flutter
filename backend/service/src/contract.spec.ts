@@ -10,6 +10,7 @@ import {
 } from './modules/ordering/order-state-machine.js';
 import { APP_ROLES } from './auth/roles.js';
 import { REQUEST_ERROR_CODES } from './errors.js';
+import { VERTICALS } from './modules/browse/home.js';
 import {
   DELIVERY_JOB_STATES,
   DELIVERY_PROVIDERS,
@@ -38,6 +39,7 @@ describe('API contract', () => {
     expect(enumOf('DeliveryJobState')).toEqual([...DELIVERY_JOB_STATES]);
     expect(enumOf('DeliveryProvider')).toEqual([...DELIVERY_PROVIDERS]);
     expect(enumOf('AppRole')).toEqual([...APP_ROLES]);
+    expect(enumOf('Vertical')).toEqual([...VERTICALS]);
   });
 
   it('declares every transition error code the service can return', () => {

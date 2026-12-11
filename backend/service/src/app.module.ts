@@ -7,10 +7,13 @@ import type { TokenVerifier } from './auth/token-verifier.js';
 import { ErrorFilter } from './errors.js';
 import { HealthController } from './health.controller.js';
 import { MeController } from './me.controller.js';
+import { HomeController } from './modules/browse/home.controller.js';
+import { HOME_READER, type HomeReader } from './modules/browse/home.js';
 
 export interface AppDependencies {
   readonly tokenVerifier: TokenVerifier;
   readonly roleStore: RoleStore;
+  readonly homeReader: HomeReader;
   /** Requests per client address per window. Defaults to 120 a minute. */
   readonly rateLimit?: { readonly limit: number; readonly windowMs: number };
 }
@@ -32,10 +35,11 @@ export class AppModule {
           ],
         }),
       ],
-      controllers: [HealthController, MeController],
+      controllers: [HealthController, MeController, HomeController],
       providers: [
         { provide: TOKEN_VERIFIER, useValue: deps.tokenVerifier },
         { provide: ROLE_STORE, useValue: deps.roleStore },
+        { provide: HOME_READER, useValue: deps.homeReader },
         { provide: APP_FILTER, useClass: ErrorFilter },
         // Order matters: rate limits apply before any token is checked.
         { provide: APP_GUARD, useClass: ThrottlerGuard },
