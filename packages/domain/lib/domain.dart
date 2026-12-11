@@ -5,6 +5,7 @@
 /// states and send requests.
 library;
 
+export 'src/browse.dart';
 export 'src/delivery_job.dart';
 export 'src/order.dart';
 export 'src/wire.dart' show WireValue;

@@ -30,6 +30,11 @@ void main() {
     expect(wires(DeliveryProvider.values), enumOf('DeliveryProvider'));
   });
 
+  test('home services match the contract', () {
+    expect(wires(Vertical.values), enumOf('Vertical'));
+    expect(Vertical.fromWire('dine_in'), Vertical.dineIn);
+  });
+
   test('parses known values and returns null for unknown ones', () {
     expect(OrderState.fromWire('picked_up'), OrderState.pickedUp);
     expect(OrderState.fromWire('teleported'), isNull);
