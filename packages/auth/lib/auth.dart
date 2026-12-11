@@ -9,4 +9,4 @@ export 'src/roles.dart';
 export 'src/session_cubit.dart';
 export 'src/sign_in_cubit.dart';
 export 'src/view/auth_gate.dart';
-export 'src/view/sign_in_screen.dart' show SignInScreen;
+export 'src/view/sign_in_screen.dart' show PasswordField, SignInScreen;

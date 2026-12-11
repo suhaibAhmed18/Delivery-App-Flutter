@@ -42,4 +42,16 @@ abstract final class AppIcons {
   static const IconData courier = LucideIcons.bike;
   static const IconData info = LucideIcons.info;
   static const IconData alert = LucideIcons.circleAlert;
+
+  // Account and settings.
+  static const IconData email = LucideIcons.mail;
+  static const IconData appearance = LucideIcons.sunMoon;
+  static const IconData language = LucideIcons.languages;
+  static const IconData document = LucideIcons.fileText;
+  static const IconData privacy = LucideIcons.shieldCheck;
+  static const IconData licences = LucideIcons.scrollText;
+  static const IconData external = LucideIcons.externalLink;
+  static const IconData next = LucideIcons.chevronRight;
+  static const IconData signOut = LucideIcons.logOut;
+  static const IconData delete = LucideIcons.trash2;
 }

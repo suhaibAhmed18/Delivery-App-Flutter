@@ -233,6 +233,39 @@ void main() {
     expect(tester.getSize(find.byType(GlassSurface)).width, lessThan(301));
   });
 
+  testWidgets('wrapping chips keep every choice in view', (tester) async {
+    String? picked;
+    await pumpThemed(
+      tester,
+      textScale: 2,
+      SizedBox(
+        width: 240,
+        child: AppChoiceChips<String>(
+          wrap: true,
+          options: const [
+            ('auto', 'Automatic'),
+            ('en', 'English'),
+            ('es', 'Español'),
+          ],
+          selected: 'auto',
+          onChanged: (value) => picked = value,
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Scrollable), findsNothing);
+    for (final label in ['Automatic', 'English', 'Español']) {
+      final rect = tester.getRect(find.text(label));
+      expect(
+        rect.right,
+        lessThanOrEqualTo(tester.getRect(find.byType(Wrap)).right),
+      );
+    }
+    await tester.tap(find.text('Español'));
+    expect(picked, 'es');
+  });
+
   testWidgets('a service that is not open yet says so and does nothing', (
     tester,
   ) async {

@@ -39,6 +39,32 @@ final class AuthError implements Exception {
   String toString() => 'AuthError(${failure.name})';
 }
 
+/// Why deleting the account failed, in terms the screen can explain.
+enum DeleteAccountFailure {
+  /// The password typed to confirm is wrong.
+  wrongPassword,
+
+  /// An order is still on its way; deleting waits until it ends.
+  openOrders,
+
+  /// The account has worked for a store or as a courier, so an admin
+  /// closes it instead.
+  staffAccount,
+  tooManyAttempts,
+  network,
+  unknown,
+}
+
+/// A failed account deletion. [failure] picks the copy.
+final class DeleteAccountError implements Exception {
+  const new(this.failure);
+
+  final DeleteAccountFailure failure;
+
+  @override
+  String toString() => 'DeleteAccountError(${failure.name})';
+}
+
 /// Sign-in by email and password, the session and the caller's roles.
 ///
 /// Answers never show whether an email has an account: creating an account
@@ -86,6 +112,14 @@ abstract interface class AuthRepository {
 
   /// Ends the session on this device and deletes its tokens.
   Future<void> signOut();
+
+  /// The signed-in user's email address, or null.
+  String? get email;
+
+  /// Deletes the signed-in customer's account for good, then signs out on
+  /// this device. [password] is checked again first, so the server sees a
+  /// sign-in made moments ago. Throws [DeleteAccountError].
+  Future<void> deleteAccount(String password);
 }
 
 /// Connects to Supabase with the session kept in the Keychain or Keystore.
@@ -307,6 +341,74 @@ final class SupabaseAuthRepository implements AuthRepository {
       // The local session is removed before the server is told, so the
       // device is signed out even when the server cannot be reached.
     }
+  }
+
+  @override
+  String? get email => auth.currentUser?.email;
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    final email = auth.currentUser?.email;
+    if (email == null) {
+      throw const DeleteAccountError(DeleteAccountFailure.unknown);
+    }
+    // Signing in again proves the person and gives a token whose sign-in
+    // time is now; the server refuses deletion with an older one.
+    final String token;
+    try {
+      final response = await auth
+          .signInWithPassword(email: email, password: password)
+          .timeout(_timeout);
+      final session = response.session;
+      if (session == null) {
+        throw const DeleteAccountError(DeleteAccountFailure.unknown);
+      }
+      token = session.accessToken;
+    } on DeleteAccountError {
+      rethrow;
+    } on Object catch (e) {
+      throw DeleteAccountError(switch (_failureOf(e)) {
+        AuthFailure.wrongPassword => DeleteAccountFailure.wrongPassword,
+        AuthFailure.tooManyAttempts => DeleteAccountFailure.tooManyAttempts,
+        AuthFailure.network => DeleteAccountFailure.network,
+        _ => DeleteAccountFailure.unknown,
+      });
+    }
+
+    final http.Response response;
+    try {
+      response = await _client
+          .delete(
+            apiUrl.resolve('/v1/me'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(_timeout);
+    } on Object {
+      throw const DeleteAccountError(DeleteAccountFailure.network);
+    }
+    if (response.statusCode == 204) {
+      // The account is gone; only this device's copy of the session is left.
+      await signOut();
+      return;
+    }
+    throw DeleteAccountError(switch (_errorCodeOf(response.body)) {
+      'open_orders' => DeleteAccountFailure.openOrders,
+      'staff_account' => DeleteAccountFailure.staffAccount,
+      'rate_limited' => DeleteAccountFailure.tooManyAttempts,
+      _ => DeleteAccountFailure.unknown,
+    });
+  }
+
+  static String? _errorCodeOf(String body) {
+    try {
+      if (jsonDecode(body) case {'code': final String code}) return code;
+    } on FormatException {
+      // Not the service's error shape.
+    }
+    return null;
   }
 
   static AuthFailure _failureOf(Object error) => switch (error) {

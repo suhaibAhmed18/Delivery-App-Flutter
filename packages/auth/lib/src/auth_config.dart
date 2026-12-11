@@ -51,15 +51,18 @@ final class AuthConfig {
       );
     }
     return AuthConfig._(
-      supabaseUrl: _origin('SUPABASE_URL', supabaseUrl, allowLocalHttp),
+      supabaseUrl: checkOrigin('SUPABASE_URL', supabaseUrl, allowLocalHttp),
       publishableKey: key,
-      apiUrl: _origin('API_URL', apiUrl, allowLocalHttp),
+      apiUrl: checkOrigin('API_URL', apiUrl, allowLocalHttp),
     );
   }
 
   static const _localHosts = {'localhost', '127.0.0.1', '10.0.2.2'};
 
-  static Uri _origin(String name, String value, bool allowLocalHttp) {
+  /// [value] as an https origin (no path, query or credentials), or plain
+  /// http to this computer or the Android emulator's host when
+  /// [allowLocalHttp]. Throws a [FormatException] naming [name] otherwise.
+  static Uri checkOrigin(String name, String value, bool allowLocalHttp) {
     final uri = Uri.tryParse(value.trim());
     final plain =
         uri != null &&

@@ -96,7 +96,7 @@ class _SignInStepState extends State<_SignInStep> {
         children: [
           _EmailField(controller: _email, enabled: !busy),
           const SizedBox(height: AppSpace.s12),
-          _PasswordField(
+          PasswordField(
             controller: _password,
             label: l10n.passwordLabel,
             autofillHints: const [AutofillHints.password],
@@ -163,7 +163,7 @@ class _SignUpStepState extends State<_SignUpStep> {
         children: [
           _EmailField(controller: _email, enabled: !busy),
           const SizedBox(height: AppSpace.s12),
-          _PasswordField(
+          PasswordField(
             controller: _password,
             label: l10n.passwordLabel,
             autofillHints: const [AutofillHints.newPassword],
@@ -332,7 +332,7 @@ class _ResetStepState extends State<_ResetStep> {
             ),
             const SizedBox(height: AppSpace.s12),
           ],
-          _PasswordField(
+          PasswordField(
             controller: _password,
             label: l10n.newPasswordLabel,
             autofillHints: const [AutofillHints.newPassword],
@@ -408,9 +408,11 @@ class _EmailField extends StatelessWidget {
   );
 }
 
-/// A password with a button that shows or hides it.
-class _PasswordField extends StatefulWidget {
+/// A password with a button that shows or hides it, styled like every
+/// other field in the apps.
+class PasswordField extends StatefulWidget {
   const new({
+    super.key,
     required this.controller,
     required this.label,
     required this.autofillHints,
@@ -429,10 +431,10 @@ class _PasswordField extends StatefulWidget {
   final String? helper;
 
   @override
-  State<_PasswordField> createState() => _PasswordFieldState();
+  State<PasswordField> createState() => _PasswordFieldState();
 }
 
-class _PasswordFieldState extends State<_PasswordField> {
+class _PasswordFieldState extends State<PasswordField> {
   var _hidden = true;
 
   @override

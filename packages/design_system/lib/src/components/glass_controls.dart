@@ -131,12 +131,17 @@ class GlassSegmentedSwitch<T> extends StatelessWidget {
 
 /// A scrolling row of exclusive filter chips. Glass chips float over imagery
 /// or a scrolling grid; solid chips sit inside content such as a menu.
+///
+/// With [wrap] the chips run onto more lines instead of scrolling, so every
+/// choice stays in view at any width and text size: for settings, where a
+/// hidden choice would go unnoticed.
 class AppChoiceChips<T> extends StatelessWidget {
   const new({
     required this.options,
     required this.selected,
     required this.onChanged,
     this.glass = false,
+    this.wrap = false,
     this.padding = EdgeInsets.zero,
     super.key,
   });
@@ -145,6 +150,7 @@ class AppChoiceChips<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T> onChanged;
   final bool glass;
+  final bool wrap;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -152,6 +158,46 @@ class AppChoiceChips<T> extends StatelessWidget {
     final c = AppColors.of(context);
     final fg = glass ? glassForeground(context) : c.text;
     const inner = EdgeInsets.symmetric(horizontal: 14, vertical: 10);
+    Widget chip(T value, String label) => Pressable(
+      selected: value == selected,
+      haptic: PressHaptic.selection,
+      borderRadius: _pill,
+      onPressed: () => onChanged(value),
+      child: value != selected && glass
+          ? GlassSurface(
+              padding: inner,
+              child: Text(label, style: AppText.label),
+            )
+          : DecoratedBox(
+              decoration: ShapeDecoration(
+                color: value == selected ? fg : null,
+                shape: StadiumBorder(
+                  side: value == selected
+                      ? BorderSide.none
+                      : BorderSide(color: c.border.withValues(alpha: 0.45)),
+                ),
+              ),
+              child: Padding(
+                padding: inner,
+                child: Text(
+                  label,
+                  style: AppText.label.copyWith(
+                    color: value == selected ? c.bg : fg,
+                  ),
+                ),
+              ),
+            ),
+    );
+    if (wrap) {
+      return Padding(
+        padding: padding,
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [for (final (value, label) in options) chip(value, label)],
+        ),
+      );
+    }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
@@ -161,38 +207,7 @@ class AppChoiceChips<T> extends StatelessWidget {
           for (final (value, label) in options)
             Padding(
               padding: const EdgeInsets.only(right: 6),
-              child: Pressable(
-                selected: value == selected,
-                haptic: PressHaptic.selection,
-                borderRadius: _pill,
-                onPressed: () => onChanged(value),
-                child: value != selected && glass
-                    ? GlassSurface(
-                        padding: inner,
-                        child: Text(label, style: AppText.label),
-                      )
-                    : DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: value == selected ? fg : null,
-                          shape: StadiumBorder(
-                            side: value == selected
-                                ? BorderSide.none
-                                : BorderSide(
-                                    color: c.border.withValues(alpha: 0.45),
-                                  ),
-                          ),
-                        ),
-                        child: Padding(
-                          padding: inner,
-                          child: Text(
-                            label,
-                            style: AppText.label.copyWith(
-                              color: value == selected ? c.bg : fg,
-                            ),
-                          ),
-                        ),
-                      ),
-              ),
+              child: chip(value, label),
             ),
         ],
       ),

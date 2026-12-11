@@ -455,4 +455,100 @@ void main() {
       expect(requests, isEmpty);
     });
   });
+
+  group('deleteAccount', () {
+    late _User user;
+
+    Matcher deletionFails(DeleteAccountFailure failure) => throwsA(
+      isA<DeleteAccountError>().having((e) => e.failure, 'failure', failure),
+    );
+
+    setUp(() {
+      user = _User();
+      when(() => user.email).thenReturn('sam@example.com');
+      when(() => auth.currentUser).thenReturn(user);
+      final fresh = _Session();
+      when(() => fresh.accessToken).thenReturn('fresh-token');
+      final signedIn = _Refreshed();
+      when(() => signedIn.session).thenReturn(fresh);
+      when(
+        () => auth.signInWithPassword(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async => signedIn);
+    });
+
+    test('checks the password again, deletes with the fresh token, then '
+        'signs out', () async {
+      await repository(handler: (_) async => http.Response('', 204))
+          .deleteAccount('Correct-Horse-9');
+
+      verify(
+        () => auth.signInWithPassword(
+          email: 'sam@example.com',
+          password: 'Correct-Horse-9',
+        ),
+      ).called(1);
+      expect(requests.single.method, 'DELETE');
+      expect(requests.single.url.toString(), 'https://api.example.com/v1/me');
+      expect(requests.single.headers['Authorization'], 'Bearer fresh-token');
+      verify(() => auth.signOut()).called(1);
+    });
+
+    test('a wrong password deletes nothing', () async {
+      when(
+        () => auth.signInWithPassword(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenThrow(
+        const AuthApiException(
+          'Invalid login credentials',
+          statusCode: '400',
+          code: 'invalid_credentials',
+        ),
+      );
+      await expectLater(
+        repository().deleteAccount('wrong'),
+        deletionFails(DeleteAccountFailure.wrongPassword),
+      );
+      expect(requests, isEmpty);
+      verifyNever(() => auth.signOut());
+    });
+
+    for (final (code, failure) in [
+      ('open_orders', DeleteAccountFailure.openOrders),
+      ('staff_account', DeleteAccountFailure.staffAccount),
+      ('rate_limited', DeleteAccountFailure.tooManyAttempts),
+      ('internal', DeleteAccountFailure.unknown),
+    ]) {
+      test('the server refusing with $code keeps the session', () async {
+        await expectLater(
+          repository(
+            handler: (_) async => http.Response('{"code":"$code"}', 409),
+          ).deleteAccount('Correct-Horse-9'),
+          deletionFails(failure),
+        );
+        verifyNever(() => auth.signOut());
+      });
+    }
+
+    test('a lost connection is a network failure', () async {
+      await expectLater(
+        repository(handler: (_) async => throw http.ClientException('offline'))
+            .deleteAccount('Correct-Horse-9'),
+        deletionFails(DeleteAccountFailure.network),
+      );
+    });
+
+    test('needs a signed-in user', () async {
+      when(() => auth.currentUser).thenReturn(null);
+      await expectLater(
+        repository().deleteAccount('Correct-Horse-9'),
+        deletionFails(DeleteAccountFailure.unknown),
+      );
+      expect(requests, isEmpty);
+    });
+  });
 }

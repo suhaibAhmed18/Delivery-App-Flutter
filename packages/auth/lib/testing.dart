@@ -143,4 +143,42 @@ class FakeAuthRepository implements AuthRepository {
     _userId = null;
     _changes.add(null);
   }
+
+  /// When set, the server refuses the next deletion with this.
+  DeleteAccountFailure? refuseDeletion;
+
+  /// Every email whose account was deleted.
+  final deleted = <String>[];
+
+  @override
+  String? get email => switch (_userId) {
+    final id? when id.startsWith('user-') => id.substring(5),
+    _ => null,
+  };
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    if (failNext case final failure?) {
+      failNext = null;
+      throw DeleteAccountError(switch (failure) {
+        AuthFailure.network => DeleteAccountFailure.network,
+        AuthFailure.tooManyAttempts => DeleteAccountFailure.tooManyAttempts,
+        _ => DeleteAccountFailure.unknown,
+      });
+    }
+    final email = this.email;
+    if (email == null) {
+      throw const DeleteAccountError(DeleteAccountFailure.unknown);
+    }
+    if (accounts[email] != password) {
+      throw const DeleteAccountError(DeleteAccountFailure.wrongPassword);
+    }
+    if (refuseDeletion case final failure?) {
+      refuseDeletion = null;
+      throw DeleteAccountError(failure);
+    }
+    accounts.remove(email);
+    deleted.add(email);
+    await signOut();
+  }
 }
