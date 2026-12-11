@@ -7,20 +7,32 @@ import 'package:material_ui/material_ui.dart';
 const _tileRadius = BorderRadius.all(Radius.circular(AppRadius.md));
 
 /// One of the six service tiles on home, solid and softly tinted. [accent]
-/// marks the lead service.
+/// marks the lead service. A service that is not open yet has no
+/// [onPressed] and shows a [badge], such as "Soon".
 class ServiceTile extends StatelessWidget {
   const new({
     required this.icon,
     required this.label,
     required this.onPressed,
     this.accent = false,
+    this.badge,
+    this.semanticLabel,
     super.key,
   });
 
   final IconData icon;
   final String label;
-  final VoidCallback onPressed;
+
+  /// Null for a service that is not open yet.
+  final VoidCallback? onPressed;
   final bool accent;
+
+  /// A short word in the corner, such as "Soon".
+  final String? badge;
+
+  /// Read out in place of [label] and [badge], for example "Grocery, coming
+  /// soon".
+  final String? semanticLabel;
 
   /// Inner padding on every side.
   static const double padding = AppSpace.s12;
@@ -31,6 +43,7 @@ class ServiceTile extends StatelessWidget {
     final light = Theme.of(context).brightness == Brightness.light;
     return Pressable(
       onPressed: onPressed,
+      semanticLabel: semanticLabel,
       expand: true,
       child: Container(
         constraints: const BoxConstraints(minHeight: 76),
@@ -54,10 +67,40 @@ class ServiceTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Icon(
-              icon,
-              size: AppSize.icon,
-              color: accent ? c.accentGlyph : c.primary,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  icon,
+                  size: AppSize.icon,
+                  color: onPressed == null
+                      ? c.textMuted
+                      : accent
+                      ? c.accentGlyph
+                      : c.primary,
+                ),
+                const Spacer(),
+                if (badge case final badge?)
+                  DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: c.textMuted.withValues(alpha: 0.4),
+                        ),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 1,
+                      ),
+                      child: Text(
+                        badge,
+                        style: AppText.caption.copyWith(color: c.textMuted),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: AppSpace.s8),
             Text(label, style: AppText.label.copyWith(color: c.text)),

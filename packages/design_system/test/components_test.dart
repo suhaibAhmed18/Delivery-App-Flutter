@@ -175,10 +175,12 @@ void main() {
                     label: 'Grocery',
                     onPressed: () {},
                   ),
-                  ServiceTile(
+                  const ServiceTile(
                     icon: AppIcons.shops,
                     label: 'Shops',
-                    onPressed: () {},
+                    onPressed: null,
+                    badge: 'Soon',
+                    semanticLabel: 'Shops, coming soon',
                   ),
                 ],
               ),
@@ -229,6 +231,37 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(GlassSurface)).width, lessThan(301));
+  });
+
+  testWidgets('a service that is not open yet says so and does nothing', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpThemed(
+      tester,
+      const SizedBox(
+        width: 160,
+        child: ServiceTile(
+          icon: AppIcons.parcels,
+          label: 'Parcels',
+          onPressed: null,
+          badge: 'Soon',
+          semanticLabel: 'Parcels, coming soon',
+        ),
+      ),
+    );
+
+    expect(find.text('Soon'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byType(ServiceTile)),
+      matchesSemantics(
+        label: 'Parcels, coming soon',
+        isButton: true,
+        // Disabled: no tap action, and focus skips it.
+        hasEnabledState: true,
+      ),
+    );
+    handle.dispose();
   });
 
   testWidgets('service tiles drop columns so words never break', (

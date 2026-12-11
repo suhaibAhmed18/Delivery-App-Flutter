@@ -5,14 +5,19 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_kit/platform_kit.dart';
 
-const _signedIn = "You're signed in. Ordering arrives in the next build.";
+import 'helpers/home_fakes.dart';
 
 Finder _flavorRibbon(String label) =>
     find.byWidgetPredicate((w) => w is Banner && w.message == label);
 
 Future<void> _pumpSignedOut(WidgetTester tester) async {
   await tester.pumpWidget(
-    CustomerApp(flavor: Flavor.prod, auth: FakeAuthRepository()),
+    CustomerApp(
+      flavor: Flavor.prod,
+      auth: FakeAuthRepository(),
+      homeRepository: FakeHomeServer().repository,
+      location: FakeLocation(),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -64,14 +69,13 @@ void main() {
       CustomerApp(
         flavor: Flavor.prod,
         auth: FakeAuthRepository(signedInAs: 'u1'),
+        homeRepository: FakeHomeServer().repository,
+        location: FakeLocation(),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(_signedIn), findsOneWidget);
-    await tester.tap(find.text('Sign out'));
-    await tester.pumpAndSettle();
-    expect(find.text('Forgot password?'), findsOneWidget);
+    expect(find.text('Good food, close by.'), findsOneWidget);
   });
 
   testWidgets('says so when built without server settings', (tester) async {

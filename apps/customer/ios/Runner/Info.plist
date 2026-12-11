@@ -11,6 +11,8 @@
 		<string>en</string>
 		<string>es</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your location is used to find restaurants that deliver to you.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Customer</string>
 	<key>CFBundleExecutable</key>

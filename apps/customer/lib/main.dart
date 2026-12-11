@@ -1,5 +1,7 @@
+import 'package:api_client/api_client.dart';
 import 'package:auth/auth.dart';
 import 'package:customer_app/app/app.dart';
+import 'package:customer_app/features/home/data/home_repository.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -18,5 +20,14 @@ Future<void> main() async {
     requireConfig: flavor.isProduction,
     allowLocalHttp: kDebugMode,
   );
-  runApp(CustomerApp(flavor: flavor, auth: auth));
+  final apiUrl = AuthConfig.fromEnvironment(allowLocalHttp: kDebugMode)?.apiUrl;
+  runApp(
+    CustomerApp(
+      flavor: flavor,
+      auth: auth,
+      homeRepository: apiUrl == null
+          ? null
+          : HomeRepository(ApiClient(baseUrl: apiUrl)),
+    ),
+  );
 }

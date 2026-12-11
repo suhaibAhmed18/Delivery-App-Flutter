@@ -1,4 +1,7 @@
 import 'package:auth/auth.dart';
+import 'package:customer_app/features/home/data/device_location.dart';
+import 'package:customer_app/features/home/data/home_repository.dart';
+import 'package:customer_app/features/home/view/home_screen.dart';
 import 'package:customer_app/l10n/app_localizations.dart';
 import 'package:design_system/design_system.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,12 +9,23 @@ import 'package:platform_kit/platform_kit.dart';
 
 /// The customer app's root widget, in the Greenhouse theme with full glass.
 class CustomerApp extends StatelessWidget {
-  const new({required this.flavor, this.auth, super.key});
+  const new({
+    required this.flavor,
+    this.auth,
+    this.homeRepository,
+    this.location = const GeolocatorLocation(),
+    super.key,
+  });
 
   final Flavor flavor;
 
   /// Null when the build has no server settings.
   final AuthRepository? auth;
+
+  /// Null when the build has no server settings.
+  final HomeRepository? homeRepository;
+
+  final DeviceLocation location;
 
   @override
   Widget build(BuildContext context) {
@@ -29,48 +43,25 @@ class CustomerApp extends StatelessWidget {
         child: FlavorBanner(flavor: flavor, child: child!),
       ),
       home: Builder(
-        builder: (context) => AuthGate(
-          repository: auth,
-          requirement: const RoleRequirement.anySignedIn(),
-          appName: AppLocalizations.of(context).appTitle,
-          home: (_) => const _Home(),
-        ),
-      ),
-    );
-  }
-}
-
-class _Home extends StatelessWidget {
-  const new();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(l10n.appTitle, style: textTheme.headlineMedium),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  l10n.nextStep,
-                  style: textTheme.bodyLarge,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                const SignOutButton(),
-              ],
+        builder: (context) {
+          final appName = AppLocalizations.of(context).appTitle;
+          const requirement = RoleRequirement.anySignedIn();
+          return switch ((auth, homeRepository)) {
+            (final auth?, final home?) => AuthGate(
+              repository: auth,
+              requirement: requirement,
+              appName: appName,
+              home: (_) => HomeScreen(repository: home, location: location),
             ),
-          ),
-        ),
+            // Without server settings the gate says so, and nothing loads.
+            _ => AuthGate(
+              repository: null,
+              requirement: requirement,
+              appName: appName,
+              home: (_) => const SizedBox.shrink(),
+            ),
+          };
+        },
       ),
     );
   }
