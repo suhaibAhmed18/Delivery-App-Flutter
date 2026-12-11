@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:platform_kit/platform_kit.dart';
 
 import 'helpers/home_fakes.dart';
+import 'helpers/settings_fakes.dart';
 
 Finder _flavorRibbon(String label) =>
     find.byWidgetPredicate((w) => w is Banner && w.message == label);
@@ -14,6 +15,7 @@ Future<void> _pumpSignedOut(WidgetTester tester) async {
   await tester.pumpWidget(
     CustomerApp(
       flavor: Flavor.prod,
+      preferences: memoryPreferences(),
       auth: FakeAuthRepository(),
       homeRepository: FakeHomeServer().repository,
       location: FakeLocation(),
@@ -68,6 +70,7 @@ void main() {
     await tester.pumpWidget(
       CustomerApp(
         flavor: Flavor.prod,
+        preferences: memoryPreferences(),
         auth: FakeAuthRepository(signedInAs: 'u1'),
         homeRepository: FakeHomeServer().repository,
         location: FakeLocation(),
@@ -79,7 +82,9 @@ void main() {
   });
 
   testWidgets('says so when built without server settings', (tester) async {
-    await tester.pumpWidget(const CustomerApp(flavor: Flavor.dev));
+    await tester.pumpWidget(
+      CustomerApp(flavor: Flavor.dev, preferences: memoryPreferences()),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text("This build isn't connected"), findsOneWidget);
@@ -88,10 +93,14 @@ void main() {
   testWidgets('marks a staging build, and not a production one', (
     tester,
   ) async {
-    await tester.pumpWidget(const CustomerApp(flavor: Flavor.staging));
+    await tester.pumpWidget(
+      CustomerApp(flavor: Flavor.staging, preferences: memoryPreferences()),
+    );
     expect(_flavorRibbon('STAGING'), findsOneWidget);
 
-    await tester.pumpWidget(const CustomerApp(flavor: Flavor.prod));
+    await tester.pumpWidget(
+      CustomerApp(flavor: Flavor.prod, preferences: memoryPreferences()),
+    );
     expect(_flavorRibbon('PROD'), findsNothing);
   });
 }

@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:api_client/api_client.dart';
-import 'package:auth/auth.dart';
 import 'package:core/core.dart';
 import 'package:customer_app/features/home/cubit/home_cubit.dart';
 import 'package:customer_app/features/home/data/device_location.dart';
 import 'package:customer_app/features/home/data/home_repository.dart';
 import 'package:customer_app/features/home/view/restaurant_card.dart';
+import 'package:customer_app/features/settings/view/account_screen.dart';
 import 'package:customer_app/l10n/app_localizations.dart';
 import 'package:design_system/design_system.dart';
 import 'package:domain/domain.dart';
@@ -236,49 +236,11 @@ class _Header extends StatelessWidget {
         GlassIconButton(
           icon: AppIcons.account,
           semanticLabel: l10n.account,
-          onPressed: () => _showAccount(context),
-        ),
-      ],
-    );
-  }
-
-  void _showAccount(BuildContext context) {
-    final session = context.read<SessionCubit>();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpace.s12),
-          child: GlassSheet(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    AppLocalizations.of(sheetContext).account,
-                    style: AppText.title3,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.s16),
-                AppButton(
-                  label: AuthLocalizations.of(sheetContext).signOut,
-                  kind: AppButtonKind.ghost,
-                  onPressed: () {
-                    // Close first: the sheet sits above the screen that
-                    // signing out replaces.
-                    Navigator.of(sheetContext).pop();
-                    unawaited(session.signOut());
-                  },
-                ),
-              ],
-            ),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const AccountScreen()),
           ),
         ),
-      ),
+      ],
     );
   }
 }

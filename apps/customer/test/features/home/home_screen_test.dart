@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:platform_kit/platform_kit.dart';
 
 import '../../helpers/home_fakes.dart';
+import '../../helpers/settings_fakes.dart';
 
 /// Signs in, then opens home on a phone-sized screen.
 Future<void> _pumpHome(
@@ -21,6 +22,7 @@ Future<void> _pumpHome(
   await tester.pumpWidget(
     CustomerApp(
       flavor: Flavor.prod,
+      preferences: memoryPreferences(),
       auth: FakeAuthRepository(signedInAs: 'u1'),
       homeRepository: (server ?? FakeHomeServer()).repository,
       location: location ?? FakeLocation(),
@@ -204,15 +206,15 @@ void main() {
     );
   });
 
-  testWidgets('signs out from the account sheet', (tester) async {
+  testWidgets('opens the account screen from the account button', (
+    tester,
+  ) async {
     await _pumpHome(tester);
 
     await tester.tap(find.bySemanticsLabel('Account'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign out'));
-    await tester.pumpAndSettle();
 
-    expect(find.text('Forgot password?'), findsOneWidget);
+    expect(find.text('Your details'), findsOneWidget);
   });
 
   testWidgets('follows a Spanish-language device', (tester) async {
@@ -266,6 +268,7 @@ void main() {
     await tester.pumpWidget(
       CustomerApp(
         flavor: Flavor.prod,
+        preferences: memoryPreferences(),
         auth: FakeAuthRepository(signedInAs: 'u1'),
         homeRepository: FakeHomeServer().repository,
         location: FakeLocation(),

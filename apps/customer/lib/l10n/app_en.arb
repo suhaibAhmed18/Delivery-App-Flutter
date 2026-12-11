@@ -199,5 +199,159 @@
   "loadFailedServer": "Something went wrong on our side. Try again in a moment.",
   "@loadFailedServer": {
     "description": "The server answered with an error."
+  },
+  "yourDetails": "Your details",
+  "@yourDetails": {
+    "description": "Section with the signed-in person's details."
+  },
+  "email": "Email",
+  "@email": {
+    "description": "Label for the account's email address."
+  },
+  "preferences": "Preferences",
+  "@preferences": {
+    "description": "Section with theme and language choices."
+  },
+  "appearance": "Appearance",
+  "@appearance": {
+    "description": "Choice of light or dark theme."
+  },
+  "appearanceSystem": "Automatic",
+  "@appearanceSystem": {
+    "description": "Follow the phone's light or dark setting."
+  },
+  "appearanceLight": "Light",
+  "@appearanceLight": {
+    "description": "Always the light theme."
+  },
+  "appearanceDark": "Dark",
+  "@appearanceDark": {
+    "description": "Always the dark theme."
+  },
+  "language": "Language",
+  "@language": {
+    "description": "Choice of the app's language."
+  },
+  "languageSystem": "Automatic",
+  "@languageSystem": {
+    "description": "Follow the phone's language."
+  },
+  "languageEnglish": "English",
+  "@languageEnglish": {
+    "description": "The English language, always written in English."
+  },
+  "languageSpanish": "Español",
+  "@languageSpanish": {
+    "description": "The Spanish language, always written in Spanish."
+  },
+  "privacy": "Privacy",
+  "@privacy": {
+    "description": "Section with privacy settings."
+  },
+  "location": "Location",
+  "@location": {
+    "description": "Row showing the location permission."
+  },
+  "locationAllowed": "Allowed while you use the app",
+  "@locationAllowed": {
+    "description": "The app may read the location while open."
+  },
+  "locationNotAllowed": "Not allowed",
+  "@locationNotAllowed": {
+    "description": "The app may not read the location."
+  },
+  "locationTurnedOff": "Turned off on this phone",
+  "@locationTurnedOff": {
+    "description": "Location services are off for the whole phone."
+  },
+  "about": "About",
+  "@about": {
+    "description": "Section with legal pages and the app version."
+  },
+  "termsOfService": "Terms of Service",
+  "@termsOfService": {
+    "description": "Link to the terms."
+  },
+  "privacyPolicy": "Privacy Policy",
+  "@privacyPolicy": {
+    "description": "Link to the privacy policy."
+  },
+  "openSourceLicenses": "Open-source licenses",
+  "@openSourceLicenses": {
+    "description": "Opens the list of open-source licenses."
+  },
+  "linkFailed": "That page couldn't open. Check your connection and try again.",
+  "@linkFailed": {
+    "description": "A link could not be opened."
+  },
+  "deleteAccount": "Delete account",
+  "@deleteAccount": {
+    "description": "Opens the account deletion screen."
+  },
+  "deleteAccountTitle": "Delete your account?",
+  "@deleteAccountTitle": {
+    "description": "Heading of the deletion screen."
+  },
+  "deleteAccountBody": "This deletes your sign-in, saved addresses and settings right away and for good. It can't be undone.",
+  "@deleteAccountBody": {
+    "description": "What deletion removes."
+  },
+  "deleteAccountKept": "We keep the records of past orders that tax and payment rules require, without your name, email or street address.",
+  "@deleteAccountKept": {
+    "description": "What is kept after deletion."
+  },
+  "deleteAccountPassword": "Enter your password to confirm.",
+  "@deleteAccountPassword": {
+    "description": "Asks for the password before deleting."
+  },
+  "password": "Password",
+  "@password": {
+    "description": "Label of the password field."
+  },
+  "deleteAccountConfirm": "Delete my account",
+  "@deleteAccountConfirm": {
+    "description": "Button that deletes the account."
+  },
+  "accountDeleted": "Your account has been deleted.",
+  "@accountDeleted": {
+    "description": "Shown once the account is deleted."
+  },
+  "deleteErrorPasswordMissing": "Enter your password.",
+  "@deleteErrorPasswordMissing": {
+    "description": "The password field is empty."
+  },
+  "deleteErrorWrongPassword": "That password isn't right.",
+  "@deleteErrorWrongPassword": {
+    "description": "The password is wrong."
+  },
+  "deleteErrorOpenOrders": "You have an order on its way. You can delete your account once it's delivered.",
+  "@deleteErrorOpenOrders": {
+    "description": "An order is still in progress."
+  },
+  "deleteErrorStaff": "This account is also used to work with us, so our team closes it. Contact us to close it.",
+  "@deleteErrorStaff": {
+    "description": "The account has a work role."
+  },
+  "deleteErrorTooManyAttempts": "Too many tries. Wait a few minutes and try again.",
+  "@deleteErrorTooManyAttempts": {
+    "description": "Rate limited."
+  },
+  "deleteErrorNetwork": "We couldn't reach the server. Check your connection and try again.",
+  "@deleteErrorNetwork": {
+    "description": "No connection."
+  },
+  "deleteErrorUnknown": "Something went wrong, and your account was not deleted. Try again.",
+  "@deleteErrorUnknown": {
+    "description": "Any other failure."
+  },
+  "appVersion": "Version {version}",
+  "@appVersion": {
+    "description": "The app's version and build number.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.4.0 (37)"
+      }
+    }
   }
 }
