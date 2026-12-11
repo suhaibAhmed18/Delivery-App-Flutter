@@ -1,19 +1,129 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-/* Greenhouse roles as Tailwind colours: bg-background, text-muted and so on. */
+/* Dark mode follows the data-theme the visitor picked on <html>, else the
+   device. Only the root carries data-theme, so test the root itself. */
+@custom-variant dark {
+  &:where(:root[data-theme="dark"], :root[data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+/* Greenhouse roles as Tailwind utilities: bg-background, text-muted and so on. */
 @theme inline {
   --color-background: var(--gh-bg);
   --color-foreground: var(--gh-text);
   --color-surface: var(--gh-surface);
+  --color-surface-raised: var(--gh-surface-raised);
   --color-muted: var(--gh-text-muted);
   --color-border: var(--gh-border);
   --color-primary: var(--gh-primary);
   --color-on-primary: var(--gh-on-primary);
+  --color-primary-top: var(--gh-primary-fill-top);
+  --color-primary-bottom: var(--gh-primary-fill-bottom);
+  --color-accent: var(--gh-accent);
+  --color-on-accent: var(--gh-on-accent);
+  --color-accent-glyph: var(--gh-accent-glyph);
+  --color-success: var(--gh-success);
+  --color-warning: var(--gh-warning);
+  --color-danger: var(--gh-danger);
+  --color-info: var(--gh-info);
+  --color-tint-primary: var(--gh-tint-primary);
+  --color-tint-accent: var(--gh-tint-accent);
+
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-xs: var(--gh-radius-xs);
+  --radius-sm: var(--gh-radius-sm);
+  --radius-md: var(--gh-radius-md);
+  --radius-lg: var(--gh-radius-lg);
+  --radius-xl: var(--gh-radius-xl);
+  --radius-sheet: var(--gh-radius-sheet);
+
+  /* The apps' card shadow (light); dark cards stand out by their surface. */
+  --shadow-card: var(--gh-card-shadow);
 }
 
-body {
-  background: var(--gh-bg);
-  color: var(--gh-text);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+:root {
+  --gh-card-shadow:
+    0 0 0 1px #14231b0d, 0 1px 2px #14231b0f, 0 10px 22px -14px #14231b38;
+}
+:root[data-theme="dark"] {
+  --gh-card-shadow: 0 0 0 1px #ffffff0f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --gh-card-shadow: 0 0 0 1px #ffffff0f;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--gh-bg);
+    color: var(--gh-text);
+    font-family: var(--font-sans);
+    font-weight: 500;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--gh-primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--gh-tint-primary);
+    color: var(--gh-text);
+  }
+}
+
+/* The apps' ambient backdrop: soft green and gold light behind the page. */
+.ambient {
+  position: relative;
+  isolation: isolate;
+}
+.ambient::before {
+  content: "";
+  position: fixed;
+  inset: -20vmax;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38vmax 30vmax at 12% 8%, color-mix(in oklab, var(--gh-primary) 22%, transparent), transparent 70%),
+    radial-gradient(30vmax 26vmax at 92% 30%, color-mix(in oklab, var(--gh-accent) 26%, transparent), transparent 70%),
+    radial-gradient(40vmax 30vmax at 40% 110%, color-mix(in oklab, var(--gh-primary) 16%, transparent), transparent 70%);
+}
+
+/* Numbers that change in place (prices, counts) keep their width. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

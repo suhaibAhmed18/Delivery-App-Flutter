@@ -151,14 +151,24 @@ String renderCss(Map<String, dynamic> t) {
   );
   _withoutMeta(t['radius'] as Map<String, dynamic>)
       .forEach((k, v) => out.writeln('  --gh-radius-$k: ${v}px;'));
+  final dark = color['dark'] as Map<String, dynamic>;
+  // A theme chosen on the page (data-theme on <html>) wins over the system.
+  out
+    ..writeln('}')
+    ..writeln()
+    ..writeln(':root[data-theme="light"] {')
+    ..writeln('  color-scheme: light;')
+    ..writeln('}')
+    ..writeln()
+    ..writeln(':root[data-theme="dark"] {')
+    ..writeln('  color-scheme: dark;');
+  dark.forEach((k, v) => out.writeln('  --gh-${_kebab(k)}: $v;'));
   out
     ..writeln('}')
     ..writeln()
     ..writeln('@media (prefers-color-scheme: dark) {')
-    ..writeln('  :root {');
-  (color['dark'] as Map<String, dynamic>).forEach(
-    (k, v) => out.writeln('    --gh-${_kebab(k)}: $v;'),
-  );
+    ..writeln('  :root:not([data-theme="light"]) {');
+  dark.forEach((k, v) => out.writeln('    --gh-${_kebab(k)}: $v;'));
   out
     ..writeln('  }')
     ..writeln('}');
