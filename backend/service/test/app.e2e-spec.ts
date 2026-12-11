@@ -10,6 +10,7 @@ import {
 } from 'jose';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import type { AccountStore, DeleteOutcome } from '../src/account.js';
 import { type AppDependencies, AppModule } from '../src/app.module.js';
 import {
   type Caller,
@@ -85,6 +86,15 @@ class FakeRoles implements RoleStore {
   }
 }
 
+class FakeAccounts implements AccountStore {
+  deleted: string[] = [];
+  answer: DeleteOutcome = 'deleted';
+  async deleteCustomer(userId: string): Promise<DeleteOutcome> {
+    this.deleted.push(userId);
+    return this.answer;
+  }
+}
+
 @Controller('test-only')
 class GuardedController {
   @Get('courier')
@@ -109,6 +119,7 @@ class GuardedController {
 async function start(
   roles: FakeRoles,
   overrides: Partial<AppDependencies> = {},
+  accounts: AccountStore = new FakeAccounts(),
 ): Promise<NestExpressApplication> {
   const moduleRef = await Test.createTestingModule({
     imports: [
@@ -119,6 +130,7 @@ async function start(
         ),
         roleStore: roles,
         homeReader: new FakeHome(),
+        accountStore: accounts,
         ...overrides,
       }),
     ],
@@ -241,6 +253,65 @@ describe('service (e2e)', () => {
       if (value) req.set('Authorization', value);
       await req.expect(401).expect({ code: 'unauthenticated' });
     });
+  });
+
+  describe('DELETE /v1/me', () => {
+    let accounts: FakeAccounts;
+    const now = () => Math.floor(Date.now() / 1000);
+    const signedIn = (secondsAgo: number, method = 'password') => ({
+      amr: [{ method, timestamp: now() - secondsAgo }],
+    });
+    const remove = async (claims: Record<string, unknown>) =>
+      http()
+        .delete('/v1/me')
+        .set('Authorization', `Bearer ${await token({ claims })}`);
+
+    beforeEach(async () => {
+      await app.close();
+      accounts = new FakeAccounts();
+      app = await start(roles, {}, accounts);
+    });
+
+    it('deletes the account after a fresh password sign-in', async () => {
+      const res = await remove(signedIn(30));
+      expect(res.status).toBe(204);
+      expect(accounts.deleted).toEqual([USER]);
+    });
+
+    it('accepts a fresh email-code sign-in', async () => {
+      expect((await remove(signedIn(30, 'otp'))).status).toBe(204);
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ['no amr claim', {}],
+      ['a sign-in older than 10 minutes', signedIn(11 * 60)],
+      ['a sign-in from the future', signedIn(-5 * 60)],
+      ['only a second factor', signedIn(30, 'totp')],
+      ['a malformed amr claim', { amr: 'password' }],
+    ])('asks to sign in again for %s', async (_, claims) => {
+      const res = await remove(claims);
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ code: 'reauthentication_required' });
+      expect(accounts.deleted).toEqual([]);
+    });
+
+    it('counts an already deleted account as done', async () => {
+      accounts.answer = 'not_found';
+      expect((await remove(signedIn(30))).status).toBe(204);
+    });
+
+    it.each<DeleteOutcome>(['open_orders', 'staff_account'])(
+      'refuses with %s',
+      async (outcome) => {
+        accounts.answer = outcome;
+        const res = await remove(signedIn(30));
+        expect(res.status).toBe(409);
+        expect(res.body).toEqual({ code: outcome });
+      },
+    );
+
+    it('needs a valid token', () =>
+      http().delete('/v1/me').expect(401).expect({ code: 'unauthenticated' }));
   });
 
   describe('roles', () => {

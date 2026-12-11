@@ -77,6 +77,41 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "429":
           $ref: "#/components/responses/RateLimited"
+    delete:
+      operationId: deleteMe
+      tags: [account]
+      summary: Deletes the caller's customer account for good.
+      description: >
+        The session must come from a password or email-code sign-in made in
+        the last 10 minutes (`reauthentication_required` otherwise), so a
+        borrowed unlocked phone cannot delete an account. Deletes the
+        sign-in, profile, saved addresses and device tokens. Past orders are
+        kept for tax and payment records without the customer's identity,
+        with only the city, state and ZIP of the drop-off. Refused while an
+        order is still on its way (`open_orders`), and for accounts that have
+        held a store, courier or staff role (`staff_account`), which an admin
+        closes instead.
+      responses:
+        "204":
+          description: Deleted. The app signs out locally.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: The sign-in is too old (`reauthentication_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >
+            Not possible now (`open_orders`) or not from the app
+            (`staff_account`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /v1/me/addresses:
     get:
       operationId: listAddresses
@@ -1619,6 +1654,9 @@ components:
         - payment_unavailable
         - offer_unavailable
         - delivery_in_progress
+        - reauthentication_required
+        - open_orders
+        - staff_account
     Error:
       type: object
       required: [code]

@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ACCOUNT_STORE, type AccountStore } from './account.js';
 import { AuthGuard, ROLE_STORE, TOKEN_VERIFIER } from './auth/auth.guard.js';
 import type { RoleStore } from './auth/roles.js';
 import type { TokenVerifier } from './auth/token-verifier.js';
@@ -14,6 +15,7 @@ export interface AppDependencies {
   readonly tokenVerifier: TokenVerifier;
   readonly roleStore: RoleStore;
   readonly homeReader: HomeReader;
+  readonly accountStore: AccountStore;
   /** Requests per client address per window. Defaults to 120 a minute. */
   readonly rateLimit?: { readonly limit: number; readonly windowMs: number };
 }
@@ -40,6 +42,7 @@ export class AppModule {
         { provide: TOKEN_VERIFIER, useValue: deps.tokenVerifier },
         { provide: ROLE_STORE, useValue: deps.roleStore },
         { provide: HOME_READER, useValue: deps.homeReader },
+        { provide: ACCOUNT_STORE, useValue: deps.accountStore },
         { provide: APP_FILTER, useClass: ErrorFilter },
         // Order matters: rate limits apply before any token is checked.
         { provide: APP_GUARD, useClass: ThrottlerGuard },

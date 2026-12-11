@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import pg from 'pg';
+import { PgAccountStore } from './account.js';
 import { AppModule } from './app.module.js';
 import { PgRoleStore } from './auth/roles.js';
 import { supabaseTokenVerifier } from './auth/token-verifier.js';
@@ -26,6 +27,7 @@ async function bootstrap() {
       tokenVerifier: supabaseTokenVerifier(config.supabaseUrl),
       roleStore: new PgRoleStore(pool),
       homeReader: new PgHomeReader(pool),
+      accountStore: new PgAccountStore(pool),
     }),
   );
   configureApp(app, config);

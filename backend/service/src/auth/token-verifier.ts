@@ -12,6 +12,32 @@ export interface Principal {
   /** aal2 once the user has passed a second factor in this session. */
   readonly aal: 'aal1' | 'aal2';
   readonly sessionId: string | null;
+  /**
+   * When the user last proved who they are with a password or an email
+   * code in this session (epoch seconds), or null. A refreshed token keeps
+   * this time, so it shows how fresh the sign-in is, not the token.
+   */
+  readonly signedInAt: number | null;
+}
+
+// Sign-in methods that prove the person, as named in Supabase's amr claim.
+const FIRST_FACTORS: ReadonlySet<string> = new Set(['password', 'otp']);
+
+/** The latest first-factor sign-in time in an amr claim, or null. */
+export function signedInAtOf(amr: unknown): number | null {
+  if (!Array.isArray(amr)) return null;
+  let latest: number | null = null;
+  for (const entry of amr as unknown[]) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { method, timestamp } = entry as {
+      method?: unknown;
+      timestamp?: unknown;
+    };
+    if (typeof method !== 'string' || !FIRST_FACTORS.has(method)) continue;
+    if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) continue;
+    if (latest === null || timestamp > latest) latest = timestamp;
+  }
+  return latest;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,6 +96,7 @@ export class TokenVerifier {
       aal,
       session_id: sessionId,
       is_anonymous: anonymous,
+      amr,
     } = payload;
     if (typeof sub !== 'string' || !UUID.test(sub)) return null;
     if (role !== 'authenticated' || anonymous === true) return null;
@@ -77,6 +104,7 @@ export class TokenVerifier {
       userId: sub.toLowerCase(),
       aal: aal === 'aal2' ? 'aal2' : 'aal1',
       sessionId: typeof sessionId === 'string' ? sessionId : null,
+      signedInAt: signedInAtOf(amr),
     };
   }
 }

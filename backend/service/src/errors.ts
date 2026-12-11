@@ -17,6 +17,9 @@ export const REQUEST_ERROR_CODES = [
   'not_found',
   'rate_limited',
   'internal',
+  'reauthentication_required',
+  'open_orders',
+  'staff_account',
 ] as const;
 export type RequestErrorCode = (typeof REQUEST_ERROR_CODES)[number];
 
