@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's background (tokens: light bg), so launch hands over to the
+         first frame without a flash. -->
+    <color name="launch_background">#F2F6EE</color>
+</resources>
