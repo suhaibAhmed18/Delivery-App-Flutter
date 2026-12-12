@@ -1,6 +1,16 @@
 packages:
   - backend/service
   - apps/admin
+  - apps/desktop
+
+# Install scripts. esbuild checks its platform build. electron-winstaller
+# (pulled in by electron-builder) is only for Squirrel.Windows installers,
+# which the desktop app does not make. Electron itself has no install script:
+# apps/desktop downloads its binary with `pnpm exec install-electron`.
+allowBuilds:
+  esbuild: true
+  electron-winstaller: false
+  electron: false
 
 overrides:
   # GHSA-3924-r96c-gp9w (low): lint tooling only. Remove once eslint pulls a

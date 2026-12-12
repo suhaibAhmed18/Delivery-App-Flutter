@@ -25,6 +25,8 @@ coverage/
 out/
 *.tsbuildinfo
 .pnpm-store/
+# Desktop app installers (apps/desktop)
+release/
 
 # Supabase local state
 backend/supabase/.branches/
