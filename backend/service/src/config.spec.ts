@@ -59,3 +59,65 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, ...change })).toThrow(message);
   });
 });
+
+describe('payment settings', () => {
+  const stripe = {
+    STRIPE_SECRET_KEY: 'sk_test_abc123',
+    STRIPE_WEBHOOK_SECRET: 'whsec_abc123',
+    ACTIVATION_FEE_CENTS: '19900',
+    WEBSITE_URL: 'http://127.0.0.1:3001',
+  };
+
+  it('are off without a key', () => {
+    expect(loadConfig(base).payments).toBeNull();
+  });
+
+  it('are read whole when a test key is set', () => {
+    const payments = loadConfig({ ...base, ...stripe }).payments;
+    expect(payments?.activationFeeCents).toBe(19900);
+    expect(payments?.websiteUrl.origin).toBe('http://127.0.0.1:3001');
+    expect(
+      loadConfig({ ...base, ...stripe, STRIPE_SECRET_KEY: 'rk_test_x1' })
+        .payments,
+    ).not.toBeNull();
+  });
+
+  it.each([
+    ['a live key', { STRIPE_SECRET_KEY: 'sk_live_abc' }, 'test-mode'],
+    ['a publishable key', { STRIPE_SECRET_KEY: 'pk_test_abc' }, 'test-mode'],
+    [
+      'a missing webhook secret',
+      { STRIPE_WEBHOOK_SECRET: undefined },
+      'STRIPE_WEBHOOK_SECRET is not set',
+    ],
+    [
+      'a webhook secret of the wrong kind',
+      { STRIPE_WEBHOOK_SECRET: 'sk_test_abc' },
+      'signing secret',
+    ],
+    [
+      'a missing fee',
+      { ACTIVATION_FEE_CENTS: undefined },
+      'ACTIVATION_FEE_CENTS is not set',
+    ],
+    [
+      'a fee under Stripe minimum',
+      { ACTIVATION_FEE_CENTS: '49' },
+      'ACTIVATION_FEE_CENTS',
+    ],
+    [
+      'a fee with cents as a decimal',
+      { ACTIVATION_FEE_CENTS: '199.00' },
+      'ACTIVATION_FEE_CENTS',
+    ],
+    [
+      'a public http website',
+      { WEBSITE_URL: 'http://example.org' },
+      'WEBSITE_URL must use https',
+    ],
+  ])('refuse %s', (_, change, message) => {
+    expect(() => loadConfig({ ...base, ...stripe, ...change })).toThrow(
+      message,
+    );
+  });
+});

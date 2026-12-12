@@ -7,7 +7,10 @@ import { PgRoleStore } from './auth/roles.js';
 import { supabaseTokenVerifier } from './auth/token-verifier.js';
 import { configureApp } from './bootstrap.js';
 import { loadConfig } from './config.js';
+import { Database } from './db/database.js';
 import { PgHomeReader } from './modules/browse/pg-home-reader.js';
+import { PgApplicationStore } from './modules/onboarding/application-store.js';
+import { StripeGateway } from './payments/gateway.js';
 
 async function bootstrap() {
   const config = loadConfig();
@@ -28,6 +31,15 @@ async function bootstrap() {
       roleStore: new PgRoleStore(pool),
       homeReader: new PgHomeReader(pool),
       accountStore: new PgAccountStore(pool),
+      applicationStore: new PgApplicationStore(new Database(pool)),
+      onboardingPayments: config.payments && {
+        gateway: new StripeGateway(
+          config.payments.stripeSecretKey,
+          config.payments.stripeWebhookSecret,
+        ),
+        activationFeeCents: config.payments.activationFeeCents,
+        websiteUrl: config.payments.websiteUrl,
+      },
     }),
   );
   configureApp(app, config);

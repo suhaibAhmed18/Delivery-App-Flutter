@@ -10,12 +10,29 @@ import { HealthController } from './health.controller.js';
 import { MeController } from './me.controller.js';
 import { HomeController } from './modules/browse/home.controller.js';
 import { HOME_READER, type HomeReader } from './modules/browse/home.js';
+import {
+  APPLICATION_STORE,
+  type ApplicationStore,
+} from './modules/onboarding/application-store.js';
+import {
+  Onboarding,
+  ONBOARDING_PAYMENTS,
+  type OnboardingPayments,
+} from './modules/onboarding/onboarding.js';
+import {
+  AdminApplicationsController,
+  ApplicationController,
+  StripeWebhookController,
+} from './modules/onboarding/onboarding.controller.js';
 
 export interface AppDependencies {
   readonly tokenVerifier: TokenVerifier;
   readonly roleStore: RoleStore;
   readonly homeReader: HomeReader;
   readonly accountStore: AccountStore;
+  readonly applicationStore: ApplicationStore;
+  /** Stripe for the activation fee; null runs without payments. */
+  readonly onboardingPayments: OnboardingPayments | null;
   /** Requests per client address per window. Defaults to 120 a minute. */
   readonly rateLimit?: { readonly limit: number; readonly windowMs: number };
 }
@@ -37,12 +54,22 @@ export class AppModule {
           ],
         }),
       ],
-      controllers: [HealthController, MeController, HomeController],
+      controllers: [
+        HealthController,
+        MeController,
+        HomeController,
+        ApplicationController,
+        AdminApplicationsController,
+        StripeWebhookController,
+      ],
       providers: [
         { provide: TOKEN_VERIFIER, useValue: deps.tokenVerifier },
         { provide: ROLE_STORE, useValue: deps.roleStore },
         { provide: HOME_READER, useValue: deps.homeReader },
         { provide: ACCOUNT_STORE, useValue: deps.accountStore },
+        { provide: APPLICATION_STORE, useValue: deps.applicationStore },
+        { provide: ONBOARDING_PAYMENTS, useValue: deps.onboardingPayments },
+        Onboarding,
         { provide: APP_FILTER, useClass: ErrorFilter },
         // Order matters: rate limits apply before any token is checked.
         { provide: APP_GUARD, useClass: ThrottlerGuard },

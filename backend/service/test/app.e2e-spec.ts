@@ -26,6 +26,7 @@ import {
   type HomeReader,
   verticalTiles,
 } from '../src/modules/browse/home.js';
+import { FakeApplicationStore } from './onboarding-fakes.js';
 
 const ISSUER = 'https://project.supabase.co/auth/v1';
 const USER = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -131,6 +132,8 @@ async function start(
         roleStore: roles,
         homeReader: new FakeHome(),
         accountStore: accounts,
+        applicationStore: new FakeApplicationStore(),
+        onboardingPayments: null,
         ...overrides,
       }),
     ],

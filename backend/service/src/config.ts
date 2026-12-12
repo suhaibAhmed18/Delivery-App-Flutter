@@ -11,6 +11,19 @@ export interface ServiceConfig {
    */
   readonly trustProxyHops: number;
   readonly port: number;
+  /** Card payments through Stripe, or null when not set up yet. */
+  readonly payments: PaymentsConfig | null;
+}
+
+export interface PaymentsConfig {
+  /** A Stripe test-mode secret or restricted key. Live keys wait for launch. */
+  readonly stripeSecretKey: string;
+  /** The signing secret of the webhook endpoint (whsec_...). */
+  readonly stripeWebhookSecret: string;
+  /** The restaurant activation fee, in US cents. */
+  readonly activationFeeCents: number;
+  /** The restaurant website, where Stripe sends people back after paying. */
+  readonly websiteUrl: URL;
 }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -41,6 +54,48 @@ export function loadConfig(
       5,
     ),
     port: integer('PORT', env.PORT, 3000, 1, 65535),
+    payments: loadPayments(env),
+  };
+}
+
+/**
+ * Stripe settings, all or none: without a key the service runs and refuses
+ * payment requests with payment_unavailable. Only test-mode keys are taken
+ * until the platform launches with real money.
+ */
+function loadPayments(env: NodeJS.ProcessEnv): PaymentsConfig | null {
+  const key = env.STRIPE_SECRET_KEY?.trim();
+  if (!key) return null;
+  if (!/^(sk|rk)_test_[A-Za-z0-9]+$/.test(key)) {
+    throw new Error(
+      'STRIPE_SECRET_KEY must be a Stripe test-mode key (sk_test_ or rk_test_)',
+    );
+  }
+  const webhookSecret = required(
+    'STRIPE_WEBHOOK_SECRET',
+    env.STRIPE_WEBHOOK_SECRET,
+  );
+  if (!/^whsec_[A-Za-z0-9]+$/.test(webhookSecret)) {
+    throw new Error('STRIPE_WEBHOOK_SECRET must be a webhook signing secret');
+  }
+  const websiteUrl = parseUrl('WEBSITE_URL', env.WEBSITE_URL);
+  if (
+    websiteUrl.protocol !== 'https:' &&
+    !LOCAL_HOSTS.has(websiteUrl.hostname)
+  ) {
+    throw new Error('WEBSITE_URL must use https (http only for localhost)');
+  }
+  return {
+    stripeSecretKey: key,
+    stripeWebhookSecret: webhookSecret,
+    activationFeeCents: integer(
+      'ACTIVATION_FEE_CENTS',
+      required('ACTIVATION_FEE_CENTS', env.ACTIVATION_FEE_CENTS),
+      0,
+      50,
+      10_000_000,
+    ),
+    websiteUrl,
   };
 }
 
@@ -60,7 +115,7 @@ function parseUrl(name: string, value: string | undefined): URL {
     if (error instanceof Error && error.message.endsWith('is not set'))
       throw error;
     throw new Error(
-      `${name} must be a plain URL such as https://<project>.supabase.co`,
+      `${name} must be a plain URL, with no credentials, query or fragment`,
     );
   }
 }
@@ -73,7 +128,8 @@ function integer(
   max: number,
 ): number {
   if (value === undefined || value === '') return fallback;
-  const n = Number(value);
+  // Digits only: "199.00" or "1e3" must not slip through as a number.
+  const n = /^[0-9]{1,9}$/.test(value) ? Number(value) : Number.NaN;
   if (!Number.isInteger(n) || n < min || n > max) {
     throw new Error(`${name} must be a whole number from ${min} to ${max}`);
   }

@@ -12,17 +12,26 @@ import { APP_ROLES } from './auth/roles.js';
 import { REQUEST_ERROR_CODES } from './errors.js';
 import { VERTICALS } from './modules/browse/home.js';
 import {
+  APPLICATION_STATES,
+  CUISINES,
+  US_STATES,
+  US_TIME_ZONES,
+} from './modules/onboarding/application.js';
+import {
   DELIVERY_JOB_STATES,
   DELIVERY_PROVIDERS,
   type JobTransitionError,
 } from './modules/fulfilment/delivery-job-state-machine.js';
 
-const contract = parse(
-  readFileSync(
-    join(import.meta.dirname, '../../contracts/openapi.yaml'),
-    'utf8',
-  ),
-) as { components: { schemas: Record<string, { enum?: string[] }> } };
+const text = readFileSync(
+  join(import.meta.dirname, '../../contracts/openapi.yaml'),
+  'utf8',
+);
+const contract = parse(text) as {
+  components: Record<string, Record<string, { enum?: string[] }>> & {
+    schemas: Record<string, { enum?: string[] }>;
+  };
+};
 
 const enumOf = (name: string): string[] => {
   const values = contract.components.schemas[name]?.enum;
@@ -40,6 +49,19 @@ describe('API contract', () => {
     expect(enumOf('DeliveryProvider')).toEqual([...DELIVERY_PROVIDERS]);
     expect(enumOf('AppRole')).toEqual([...APP_ROLES]);
     expect(enumOf('Vertical')).toEqual([...VERTICALS]);
+    expect(enumOf('ApplicationState')).toEqual([...APPLICATION_STATES]);
+    expect(enumOf('Cuisine')).toEqual([...CUISINES]);
+    expect(enumOf('UsState')).toEqual([...US_STATES]);
+    expect(enumOf('UsTimeZone')).toEqual([...US_TIME_ZONES]);
+  });
+
+  it('points every reference at something that exists', () => {
+    const refs = [...text.matchAll(/\$ref: "#\/components\/(\w+)\/(\w+)"/g)];
+    expect(refs.length).toBeGreaterThan(0);
+    const missing = refs
+      .filter(([, kind, name]) => !contract.components[kind!]?.[name!])
+      .map(([ref]) => ref);
+    expect(missing).toEqual([]);
   });
 
   it('declares every transition error code the service can return', () => {

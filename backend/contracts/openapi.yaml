@@ -945,6 +945,264 @@ paths:
 
   # Admin --------------------------------------------------------------------
 
+  /v1/merchant/application:
+    get:
+      operationId: getMyApplication
+      tags: [merchant]
+      summary: The caller's newest restaurant application, and the fee.
+      description: >
+        `activationFeeCents` is null while card payments are not set up;
+        applications are still taken then, and paid later.
+      responses:
+        "200":
+          description: The application, or null if the caller has none.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [application, activationFeeCents]
+                properties:
+                  application:
+                    oneOf:
+                      - $ref: "#/components/schemas/Application"
+                      - type: "null"
+                  activationFeeCents:
+                    oneOf:
+                      - $ref: "#/components/schemas/Cents"
+                      - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: applyAsRestaurant
+      tags: [merchant]
+      summary: Applies to sell on the platform as a restaurant.
+      description: >
+        Creates the merchant and a draft store, and an application waiting
+        for the activation fee. One open application per person
+        (`already_applied`); a declined restaurant may apply again. Grants
+        no role: the restaurant panel opens only when an admin approves.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationInput"
+      responses:
+        "201":
+          description: Applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: Already applied (`already_applied`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/merchant/application/checkout:
+    post:
+      operationId: startActivationCheckout
+      tags: [merchant]
+      summary: A Stripe Checkout page for the activation fee.
+      description: >
+        The fee comes from the service's settings, never the client. An open
+        page is returned again rather than a second one made; an expired one
+        is replaced. `checkoutUrl` is null when the fee turns out to be paid
+        already, and the application is then in review.
+      responses:
+        "200":
+          description: Where to send the restaurant to pay.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutUrl, application]
+                properties:
+                  checkoutUrl:
+                    type: [string, "null"]
+                    format: uri
+                  application:
+                    $ref: "#/components/schemas/Application"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Nothing to pay now (`not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/merchant/application/confirm:
+    post:
+      operationId: confirmActivationPayment
+      tags: [merchant]
+      summary: Back from Stripe. Counts the fee if Stripe says it is paid.
+      description: >
+        Re-reads the application's own Checkout session from Stripe, so the
+        payment counts even before the webhook arrives. Takes nothing from
+        the client.
+      responses:
+        "200":
+          description: The application as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/admin/applications:
+    get:
+      operationId: listApplications
+      tags: [admin]
+      summary: Restaurant applications, newest first (at most 200).
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ApplicationState"
+      responses:
+        "200":
+          description: The applications.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applications]
+                properties:
+                  applications:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Application"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/applications/{merchantId}/approve:
+    post:
+      operationId: approveApplication
+      tags: [admin]
+      summary: Approves a paid application and opens the restaurant panel.
+      description: >
+        Only from `in_review`. Makes the merchant active and grants the
+        applicant the store's `merchant_owner` role. Written to the audit log.
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+      responses:
+        "200":
+          description: Approved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Not waiting for review (`not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/admin/applications/{merchantId}/decline:
+    post:
+      operationId: declineApplication
+      tags: [admin]
+      summary: Declines an application, refunding a paid fee in full.
+      description: >
+        From `awaiting_payment` or `in_review`. The reason is shown to the
+        restaurant. A paid fee is refunded at once; if Stripe fails, the
+        refund stays `pending` and can be retried. Written to the audit log.
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 500
+      responses:
+        "200":
+          description: Declined.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Already decided (`not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/admin/applications/{merchantId}/refund:
+    post:
+      operationId: retryApplicationRefund
+      tags: [admin]
+      summary: Tries a pending refund again, or reads where it stands.
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+      responses:
+        "200":
+          description: The application with its refund status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: No refund pending (`not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /v1/admin/merchants:
     get:
       operationId: adminListMerchants
@@ -1396,8 +1654,10 @@ paths:
       tags: [webhooks]
       summary: Stripe events. Checked against the Stripe-Signature header.
       description: >
-        Stored, then answered at once; the worker processes it. A repeated
-        event id is acknowledged and ignored. Not rate-limited.
+        The signature is checked on the raw bytes, and events older than five
+        minutes are refused. Each event is stored once and processed; a
+        repeated event id is acknowledged and ignored, and one that failed
+        part-way is processed again on Stripe's retry. Not rate-limited.
       security: []
       parameters:
         - name: Stripe-Signature
@@ -1417,6 +1677,14 @@ paths:
           description: Received.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          description: Payments are not set up yet; Stripe retries later.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
 components:
   securitySchemes:
@@ -1437,6 +1705,13 @@ components:
         format: uuid
     StoreId:
       name: storeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MerchantId:
+      name: merchantId
       in: path
       required: true
       schema:
@@ -1657,6 +1932,7 @@ components:
         - reauthentication_required
         - open_orders
         - staff_account
+        - already_applied
     Error:
       type: object
       required: [code]
@@ -1666,6 +1942,173 @@ components:
         message:
           type: string
           description: For logs only. Never shown to users.
+        fields:
+          type: array
+          description: For a refused form (`bad_request`), the fields that are wrong.
+          items:
+            type: string
+
+    # Restaurant onboarding --------------------------------------------------
+
+    ApplicationState:
+      type: string
+      enum: [awaiting_payment, in_review, approved, declined]
+    Cuisine:
+      type: string
+      enum:
+        - American
+        - BBQ
+        - Bakery & Cafe
+        - Breakfast
+        - Burgers
+        - Caribbean
+        - Chicken
+        - Chinese
+        - Desserts
+        - Halal
+        - Healthy
+        - Indian
+        - Italian
+        - Japanese
+        - Korean
+        - Mediterranean
+        - Mexican
+        - Middle Eastern
+        - Pizza
+        - Sandwiches
+        - Seafood
+        - Soul Food
+        - Thai
+        - Vegan
+        - Vietnamese
+        - Wings
+        - Other
+    UsState:
+      type: string
+      description: The 50 states and DC, by postal code.
+      enum: [AL, AK, AZ, AR, CA, CO, CT, DE, DC, FL, GA, HI, ID, IL, IN, IA,
+        KS, KY, LA, ME, MD, MA, MI, MN, MS, MO, MT, NE, NV, NH, NJ, NM, NY,
+        NC, ND, OH, OK, OR, PA, RI, SC, SD, TN, TX, UT, VT, VA, WA, WV, WI,
+        WY]
+    UsTimeZone:
+      type: string
+      enum:
+        - America/New_York
+        - America/Chicago
+        - America/Denver
+        - America/Phoenix
+        - America/Los_Angeles
+        - America/Anchorage
+        - Pacific/Honolulu
+    ApplicationInput:
+      type: object
+      description: >
+        Text is trimmed, runs of spaces folded, and limited to letters,
+        digits, spaces and the punctuation names and addresses use.
+      required: [restaurantName, legalName, contactName, phone, cuisine,
+        addressLine1, city, state, postalCode, timeZone]
+      properties:
+        restaurantName:
+          type: string
+          maxLength: 80
+        legalName:
+          type: string
+          maxLength: 200
+          description: The business's legal name, as registered.
+        contactName:
+          type: string
+          maxLength: 120
+        phone:
+          type: string
+          maxLength: 30
+          description: A US number in any usual form; stored as E.164.
+        cuisine:
+          $ref: "#/components/schemas/Cuisine"
+        addressLine1:
+          type: string
+          maxLength: 200
+        addressLine2:
+          type: [string, "null"]
+          maxLength: 100
+        city:
+          type: string
+          maxLength: 100
+        state:
+          $ref: "#/components/schemas/UsState"
+        postalCode:
+          type: string
+          pattern: "^[0-9]{5}(-[0-9]{4})?$"
+        timeZone:
+          $ref: "#/components/schemas/UsTimeZone"
+    Application:
+      type: object
+      required: [merchantId, storeId, state, restaurantName, legalName,
+        contactName, phone, cuisine, address, timeZone, feeCents, paidAt,
+        decidedAt, declineReason, refundStatus, createdAt]
+      properties:
+        merchantId:
+          type: string
+          format: uuid
+        storeId:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/ApplicationState"
+        restaurantName:
+          type: string
+        legalName:
+          type: string
+        contactName:
+          type: string
+        phone:
+          type: string
+          description: E.164, e.g. +15125550142.
+        cuisine:
+          $ref: "#/components/schemas/Cuisine"
+        address:
+          type: object
+          required: [line1, line2, city, state, postalCode]
+          properties:
+            line1:
+              type: string
+            line2:
+              type: [string, "null"]
+            city:
+              type: string
+            state:
+              $ref: "#/components/schemas/UsState"
+            postalCode:
+              type: string
+        timeZone:
+          $ref: "#/components/schemas/UsTimeZone"
+        feeCents:
+          description: The fee shown at checkout; null until a checkout is made.
+          oneOf:
+            - $ref: "#/components/schemas/Cents"
+            - type: "null"
+        paidAt:
+          type: [string, "null"]
+          format: date-time
+        decidedAt:
+          type: [string, "null"]
+          format: date-time
+        declineReason:
+          type: [string, "null"]
+        refundStatus:
+          description: Set only for a declined application that was paid.
+          oneOf:
+            - type: string
+              enum: [pending, succeeded, failed]
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+    ApplicationResult:
+      type: object
+      required: [application]
+      properties:
+        application:
+          $ref: "#/components/schemas/Application"
 
     # Shared values ----------------------------------------------------------
 

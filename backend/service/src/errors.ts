@@ -20,6 +20,9 @@ export const REQUEST_ERROR_CODES = [
   'reauthentication_required',
   'open_orders',
   'staff_account',
+  'already_applied',
+  'not_allowed',
+  'payment_unavailable',
 ] as const;
 export type RequestErrorCode = (typeof REQUEST_ERROR_CODES)[number];
 
@@ -28,6 +31,8 @@ export class ApiError extends HttpException {
   constructor(
     readonly code: RequestErrorCode,
     status: HttpStatus,
+    /** For a form that was refused: the names of the fields that are wrong. */
+    readonly fields?: readonly string[],
   ) {
     super({ code }, status);
   }
@@ -55,7 +60,13 @@ export class ErrorFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
     if (exception instanceof ApiError) {
-      response.status(exception.getStatus()).json({ code: exception.code });
+      response
+        .status(exception.getStatus())
+        .json(
+          exception.fields
+            ? { code: exception.code, fields: exception.fields }
+            : { code: exception.code },
+        );
       return;
     }
     // Body-parser errors (malformed or oversized JSON) carry a status of 4xx.
