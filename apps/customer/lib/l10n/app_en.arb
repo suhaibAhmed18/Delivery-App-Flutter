@@ -1,0 +1,357 @@
+{
+  "@@locale": "en",
+  "appTitle": "Customer",
+  "@appTitle": {
+    "description": "Name of the app, shown as the window title and on the sign-in screen."
+  },
+  "homeTitle": "Good food, close by.",
+  "@homeTitle": {
+    "description": "Large greeting at the top of the home screen."
+  },
+  "deliverToCurrentLocation": "Deliver to · Current location",
+  "@deliverToCurrentLocation": {
+    "description": "Small line above the home greeting: where orders will be delivered."
+  },
+  "account": "Account",
+  "@account": {
+    "description": "The account button on home, and the title of the account sheet."
+  },
+  "verticalRestaurants": "Restaurants",
+  "@verticalRestaurants": {
+    "description": "Service tile: restaurant delivery."
+  },
+  "verticalPickup": "Pick-up",
+  "@verticalPickup": {
+    "description": "Service tile: collect an order from the store yourself."
+  },
+  "verticalShops": "Shops",
+  "@verticalShops": {
+    "description": "Service tile: delivery from local shops."
+  },
+  "verticalGrocery": "Grocery",
+  "@verticalGrocery": {
+    "description": "Service tile: grocery delivery."
+  },
+  "verticalParcels": "Parcels",
+  "@verticalParcels": {
+    "description": "Service tile: send a parcel."
+  },
+  "verticalDineIn": "Dine-in deals",
+  "@verticalDineIn": {
+    "description": "Service tile: deals to use when eating at a restaurant."
+  },
+  "comingSoon": "Soon",
+  "@comingSoon": {
+    "description": "Short badge on a service tile that is not available yet."
+  },
+  "comingSoonLabel": "{service}, coming soon",
+  "@comingSoonLabel": {
+    "description": "Read out by screen readers for a service tile that is not available yet.",
+    "placeholders": {
+      "service": {
+        "type": "String",
+        "example": "Grocery"
+      }
+    }
+  },
+  "restaurantsNearYou": "Restaurants near you",
+  "@restaurantsNearYou": {
+    "description": "Heading above the list of restaurants on home."
+  },
+  "storeTimes": "{min}–{max} min · {miles} mi",
+  "@storeTimes": {
+    "description": "Delivery time range and distance on a restaurant card.",
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      },
+      "miles": {
+        "type": "String",
+        "example": "0.8"
+      }
+    }
+  },
+  "storeFees": "{deliveryFee} delivery · {serviceFee} service fee",
+  "@storeFees": {
+    "description": "The fees on a restaurant card, shown before checkout.",
+    "placeholders": {
+      "deliveryFee": {
+        "type": "String",
+        "example": "$2.99"
+      },
+      "serviceFee": {
+        "type": "String",
+        "example": "10%"
+      }
+    }
+  },
+  "storeSpoken": "{name}. Delivery in {min} to {max} minutes, {miles} miles away. {deliveryFee} delivery fee and {serviceFee} service fee.",
+  "@storeSpoken": {
+    "description": "What a screen reader says for a restaurant card.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Osteria Lucia"
+      },
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      },
+      "miles": {
+        "type": "String",
+        "example": "0.8"
+      },
+      "deliveryFee": {
+        "type": "String",
+        "example": "$2.99"
+      },
+      "serviceFee": {
+        "type": "String",
+        "example": "10%"
+      }
+    }
+  },
+  "storeClosed": "Closed",
+  "@storeClosed": {
+    "description": "On a restaurant card: outside its opening hours."
+  },
+  "storePaused": "Not taking orders",
+  "@storePaused": {
+    "description": "On a restaurant card: open, but has paused new orders."
+  },
+  "loadingRestaurants": "Loading restaurants near you",
+  "@loadingRestaurants": {
+    "description": "Read out by screen readers while home loads."
+  },
+  "locationAskTitle": "See restaurants near you",
+  "@locationAskTitle": {
+    "description": "Before asking for location permission."
+  },
+  "locationAskBody": "We use your location only to find restaurants that deliver to you.",
+  "@locationAskBody": {
+    "description": "Why the app asks for location."
+  },
+  "locationAskAction": "Use my location",
+  "@locationAskAction": {
+    "description": "Button that shows the system location prompt."
+  },
+  "locationBlockedTitle": "Location is off for this app",
+  "@locationBlockedTitle": {
+    "description": "Location permission was refused for good."
+  },
+  "locationBlockedBody": "Allow location in Settings to see restaurants that deliver to you.",
+  "@locationBlockedBody": {
+    "description": "How to fix a refused location permission."
+  },
+  "locationOffTitle": "Your phone's location is off",
+  "@locationOffTitle": {
+    "description": "The phone's location services are switched off."
+  },
+  "locationOffBody": "Turn on location to see restaurants that deliver to you.",
+  "@locationOffBody": {
+    "description": "How to fix location services being off."
+  },
+  "openSettings": "Open Settings",
+  "@openSettings": {
+    "description": "Button that opens the phone's settings."
+  },
+  "locationNotFoundTitle": "We couldn't find you",
+  "@locationNotFoundTitle": {
+    "description": "Location is allowed, but the phone gave no position in time."
+  },
+  "locationNotFoundBody": "Your location isn't available right now. Check that location is on, then try again.",
+  "@locationNotFoundBody": {
+    "description": "What to do when the phone gave no position."
+  },
+  "tryAgain": "Try again",
+  "@tryAgain": {
+    "description": "Button that tries a failed step again."
+  },
+  "notDeliverableTitle": "We're not delivering here yet",
+  "@notDeliverableTitle": {
+    "description": "No delivery zone covers the customer's location."
+  },
+  "notDeliverableBody": "We're adding new areas soon. Check back later.",
+  "@notDeliverableBody": {
+    "description": "Follows the not-delivering-here title."
+  },
+  "noStoresTitle": "No restaurants nearby right now",
+  "@noStoresTitle": {
+    "description": "A delivery zone covers the location, but no restaurant reaches it."
+  },
+  "noStoresBody": "None of our restaurants deliver to this spot at the moment.",
+  "@noStoresBody": {
+    "description": "Follows the no-restaurants title."
+  },
+  "loadFailedTitle": "Couldn't load restaurants",
+  "@loadFailedTitle": {
+    "description": "The restaurant list could not be loaded."
+  },
+  "loadFailedNetwork": "Check your connection and try again.",
+  "@loadFailedNetwork": {
+    "description": "The phone could not reach the server."
+  },
+  "loadFailedServer": "Something went wrong on our side. Try again in a moment.",
+  "@loadFailedServer": {
+    "description": "The server answered with an error."
+  },
+  "yourDetails": "Your details",
+  "@yourDetails": {
+    "description": "Section with the signed-in person's details."
+  },
+  "email": "Email",
+  "@email": {
+    "description": "Label for the account's email address."
+  },
+  "preferences": "Preferences",
+  "@preferences": {
+    "description": "Section with theme and language choices."
+  },
+  "appearance": "Appearance",
+  "@appearance": {
+    "description": "Choice of light or dark theme."
+  },
+  "appearanceSystem": "Automatic",
+  "@appearanceSystem": {
+    "description": "Follow the phone's light or dark setting."
+  },
+  "appearanceLight": "Light",
+  "@appearanceLight": {
+    "description": "Always the light theme."
+  },
+  "appearanceDark": "Dark",
+  "@appearanceDark": {
+    "description": "Always the dark theme."
+  },
+  "language": "Language",
+  "@language": {
+    "description": "Choice of the app's language."
+  },
+  "languageSystem": "Automatic",
+  "@languageSystem": {
+    "description": "Follow the phone's language."
+  },
+  "languageEnglish": "English",
+  "@languageEnglish": {
+    "description": "The English language, always written in English."
+  },
+  "languageSpanish": "Español",
+  "@languageSpanish": {
+    "description": "The Spanish language, always written in Spanish."
+  },
+  "privacy": "Privacy",
+  "@privacy": {
+    "description": "Section with privacy settings."
+  },
+  "location": "Location",
+  "@location": {
+    "description": "Row showing the location permission."
+  },
+  "locationAllowed": "Allowed while you use the app",
+  "@locationAllowed": {
+    "description": "The app may read the location while open."
+  },
+  "locationNotAllowed": "Not allowed",
+  "@locationNotAllowed": {
+    "description": "The app may not read the location."
+  },
+  "locationTurnedOff": "Turned off on this phone",
+  "@locationTurnedOff": {
+    "description": "Location services are off for the whole phone."
+  },
+  "about": "About",
+  "@about": {
+    "description": "Section with legal pages and the app version."
+  },
+  "termsOfService": "Terms of Service",
+  "@termsOfService": {
+    "description": "Link to the terms."
+  },
+  "privacyPolicy": "Privacy Policy",
+  "@privacyPolicy": {
+    "description": "Link to the privacy policy."
+  },
+  "openSourceLicenses": "Open-source licenses",
+  "@openSourceLicenses": {
+    "description": "Opens the list of open-source licenses."
+  },
+  "linkFailed": "That page couldn't open. Check your connection and try again.",
+  "@linkFailed": {
+    "description": "A link could not be opened."
+  },
+  "deleteAccount": "Delete account",
+  "@deleteAccount": {
+    "description": "Opens the account deletion screen."
+  },
+  "deleteAccountTitle": "Delete your account?",
+  "@deleteAccountTitle": {
+    "description": "Heading of the deletion screen."
+  },
+  "deleteAccountBody": "This deletes your sign-in, saved addresses and settings right away and for good. It can't be undone.",
+  "@deleteAccountBody": {
+    "description": "What deletion removes."
+  },
+  "deleteAccountKept": "We keep the records of past orders that tax and payment rules require, without your name, email or street address.",
+  "@deleteAccountKept": {
+    "description": "What is kept after deletion."
+  },
+  "deleteAccountPassword": "Enter your password to confirm.",
+  "@deleteAccountPassword": {
+    "description": "Asks for the password before deleting."
+  },
+  "password": "Password",
+  "@password": {
+    "description": "Label of the password field."
+  },
+  "deleteAccountConfirm": "Delete my account",
+  "@deleteAccountConfirm": {
+    "description": "Button that deletes the account."
+  },
+  "accountDeleted": "Your account has been deleted.",
+  "@accountDeleted": {
+    "description": "Shown once the account is deleted."
+  },
+  "deleteErrorPasswordMissing": "Enter your password.",
+  "@deleteErrorPasswordMissing": {
+    "description": "The password field is empty."
+  },
+  "deleteErrorWrongPassword": "That password isn't right.",
+  "@deleteErrorWrongPassword": {
+    "description": "The password is wrong."
+  },
+  "deleteErrorOpenOrders": "You have an order on its way. You can delete your account once it's delivered.",
+  "@deleteErrorOpenOrders": {
+    "description": "An order is still in progress."
+  },
+  "deleteErrorStaff": "This account is also used to work with us, so our team closes it. Contact us to close it.",
+  "@deleteErrorStaff": {
+    "description": "The account has a work role."
+  },
+  "deleteErrorTooManyAttempts": "Too many tries. Wait a few minutes and try again.",
+  "@deleteErrorTooManyAttempts": {
+    "description": "Rate limited."
+  },
+  "deleteErrorNetwork": "We couldn't reach the server. Check your connection and try again.",
+  "@deleteErrorNetwork": {
+    "description": "No connection."
+  },
+  "deleteErrorUnknown": "Something went wrong, and your account was not deleted. Try again.",
+  "@deleteErrorUnknown": {
+    "description": "Any other failure."
+  },
+  "appVersion": "Version {version}",
+  "@appVersion": {
+    "description": "The app's version and build number.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.4.0 (37)"
+      }
+    }
+  }
+}

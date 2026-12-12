@@ -1,0 +1,23 @@
+name: design_preview
+description: Live preview of the Greenhouse design system and its reference screens.
+publish_to: none
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.14.2
+  flutter: ">=3.50.2"
+
+dependencies:
+  design_system: any
+  flutter:
+    sdk: flutter
+  lucide_icons_flutter: ^4.0.5
+  material_ui: ^1.13.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

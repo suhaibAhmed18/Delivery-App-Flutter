@@ -1,0 +1,40 @@
+name: iOS build
+
+# iOS cannot be built on Windows or Linux. This checks that all three apps
+# still compile for iOS, unsigned. Signed TestFlight builds come later
+# (Codemagic), once the Apple developer account exists.
+on:
+  schedule:
+    - cron: "0 7 * * *" # Nightly, 07:00 UTC.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: Unsigned iOS builds
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: flutter-version
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build (obfuscated)
+        run: |
+          for app in customer courier merchant; do
+            (cd "apps/$app" && flutter build ios --release --no-codesign \
+              --obfuscate --split-debug-info="$GITHUB_WORKSPACE/symbols/ios/$app")
+          done
+      - name: Keep the symbol files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-symbols
+          path: symbols/ios
+          retention-days: 90

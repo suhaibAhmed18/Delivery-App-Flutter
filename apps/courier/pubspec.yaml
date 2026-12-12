@@ -1,0 +1,29 @@
+name: courier_app
+description: Delivery platform courier app.
+publish_to: none
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.14.2
+  flutter: ">=3.50.2"
+
+dependencies:
+  auth: any
+  design_system: any
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+  lucide_icons_flutter: ^4.0.5
+  material_ui: ^1.13.0
+  platform_kit: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  generate: true

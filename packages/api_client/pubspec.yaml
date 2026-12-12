@@ -1,0 +1,16 @@
+name: api_client
+description: Calls the delivery service and turns its error codes into failures.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  core: any
+  domain: any
+  http: ^1.6.0
+  meta: ^1.19.0
+
+dev_dependencies:
+  test: ^1.32.0

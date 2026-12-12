@@ -7,6 +7,12 @@ build/
 *.iml
 .idea/
 pubspec_overrides.yaml
+# Generated from the .arb files on every `flutter pub get`
+apps/*/lib/l10n/app_localizations*.dart
+packages/*/lib/l10n/*_localizations*.dart
+
+# Supabase local JWT signing key (private)
+backend/supabase/signing_keys.json
 
 # FVM: the pinned version is in .fvmrc; the SDK link is local
 .fvm/

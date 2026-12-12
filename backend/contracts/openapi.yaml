@@ -1,0 +1,3362 @@
+openapi: 3.1.0
+info:
+  title: Delivery platform API
+  version: 1.0.0
+  description: >
+    Contract between the apps and the service. The enums here are the shared
+    vocabulary: tests in backend/service and packages/domain fail if either
+    side drifts from them.
+
+
+    Conventions. Money is integer cents of the order's currency (USD). Times
+    are RFC 3339 in UTC. A step on an order or delivery job carries the
+    `stateVersion` the caller last read; if someone moved it first the
+    answer is 409 `stale_version`, and the app refetches. Realtime messages
+    are hints to refetch, never data. Every route needs a Supabase access
+    token unless it says `security: []`. Staff routes (/v1/admin) also need
+    a session that passed a second factor (aal2).
+security:
+  - supabaseAccessToken: []
+tags:
+  - name: account
+  - name: places
+  - name: browse
+  - name: ordering
+  - name: merchant
+  - name: courier
+  - name: admin
+  - name: webhooks
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness check.
+      security: []
+      responses:
+        "200":
+          description: The service is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+
+  # Account ------------------------------------------------------------------
+
+  /v1/me:
+    get:
+      operationId: getMe
+      tags: [account]
+      summary: The signed-in caller and the roles they hold right now.
+      description: >
+        Roles are read from the database on every request, so a revoked role
+        stops working at once. Staff roles (support, admin) are listed only
+        when the session has passed a second factor (aal2). The apps use this
+        to choose a home screen.
+      responses:
+        "200":
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, roles]
+                properties:
+                  userId:
+                    type: string
+                    format: uuid
+                  roles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoleGrant"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      operationId: deleteMe
+      tags: [account]
+      summary: Deletes the caller's customer account for good.
+      description: >
+        The session must come from a password or email-code sign-in made in
+        the last 10 minutes (`reauthentication_required` otherwise), so a
+        borrowed unlocked phone cannot delete an account. Deletes the
+        sign-in, profile, saved addresses and device tokens. Past orders are
+        kept for tax and payment records without the customer's identity,
+        with only the city, state and ZIP of the drop-off. Refused while an
+        order is still on its way (`open_orders`), and for accounts that have
+        held a store, courier or staff role (`staff_account`), which an admin
+        closes instead.
+      responses:
+        "204":
+          description: Deleted. The app signs out locally.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: The sign-in is too old (`reauthentication_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >
+            Not possible now (`open_orders`) or not from the app
+            (`staff_account`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/me/addresses:
+    get:
+      operationId: listAddresses
+      tags: [account]
+      summary: The customer's saved delivery addresses, newest first.
+      responses:
+        "200":
+          description: The addresses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [addresses]
+                properties:
+                  addresses:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Address"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    post:
+      operationId: createAddress
+      tags: [account]
+      summary: Saves an address picked from Places autocomplete.
+      description: >
+        The service looks the place up itself, so the street, city, state,
+        ZIP code and point always come from Google, never from the app. A
+        moved pin must stay within 150 m of the place. Only US street
+        addresses inside a delivery zone are accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddressCreate"
+      responses:
+        "201":
+          description: The saved address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Address"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/me/addresses/{addressId}:
+    parameters:
+      - $ref: "#/components/parameters/AddressId"
+    patch:
+      operationId: updateAddress
+      tags: [account]
+      summary: Changes the courier details of a saved address.
+      description: A different place is a new address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddressUpdate"
+      responses:
+        "200":
+          description: The address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Address"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteAddress
+      tags: [account]
+      summary: Deletes a saved address. Past orders keep their own copy.
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/me/devices:
+    post:
+      operationId: registerDevice
+      tags: [account]
+      summary: Registers or refreshes this device's push token.
+      description: A token already held by another user moves to the caller.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceRegistration"
+      responses:
+        "204":
+          description: Registered.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /v1/me/devices/{token}:
+    delete:
+      operationId: unregisterDevice
+      tags: [account]
+      summary: Stops pushes to this device, on sign-out.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 4096
+      responses:
+        "204":
+          description: Removed, or was not the caller's.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+
+  # Places -------------------------------------------------------------------
+
+  /v1/places/autocomplete:
+    get:
+      operationId: autocompletePlaces
+      tags: [places]
+      summary: US address suggestions as the customer types.
+      description: >
+        Proxied to Google Places so the key stays on the server. One session
+        token covers the keystrokes and the details call that ends them.
+      parameters:
+        - name: input
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 200
+        - $ref: "#/components/parameters/SessionToken"
+        - name: lat
+          in: query
+          description: Biases suggestions toward the device, when known.
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+      responses:
+        "200":
+          description: Suggestions, best first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    maxItems: 5
+                    items:
+                      $ref: "#/components/schemas/PlaceSuggestion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/places/{placeId}:
+    get:
+      operationId: getPlace
+      tags: [places]
+      summary: The address and point of a suggestion, to place the map pin.
+      parameters:
+        - name: placeId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 300
+        - $ref: "#/components/parameters/SessionToken"
+      responses:
+        "200":
+          description: The place.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Place"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # Browse -------------------------------------------------------------------
+
+  /v1/home:
+    get:
+      operationId: getHome
+      tags: [browse]
+      summary: The home screen for a point; service tiles and stores that deliver there.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Lat"
+        - $ref: "#/components/parameters/Lng"
+      responses:
+        "200":
+          description: The home screen.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Home"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/search:
+    get:
+      operationId: search
+      tags: [browse]
+      summary: Stores and dishes that deliver to a point, by name.
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 80
+        - $ref: "#/components/parameters/Lat"
+        - $ref: "#/components/parameters/Lng"
+      responses:
+        "200":
+          description: Matches, closest name first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stores, items]
+                properties:
+                  stores:
+                    type: array
+                    maxItems: 20
+                    items:
+                      $ref: "#/components/schemas/StoreCard"
+                  items:
+                    type: array
+                    maxItems: 30
+                    items:
+                      $ref: "#/components/schemas/SearchItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/stores/{storeId}/menu:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      operationId: getMenu
+      tags: [browse]
+      summary: A store and its menu.
+      description: >
+        Sold-out items and options are listed with `isAvailable: false`.
+        Age-restricted items are not listed until P3.
+      security: []
+      responses:
+        "200":
+          description: The menu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Menu"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # Ordering -----------------------------------------------------------------
+
+  /v1/quotes:
+    post:
+      operationId: createQuote
+      tags: [ordering]
+      summary: Prices a cart for an address. Valid for 10 minutes.
+      description: >
+        Prices, availability, modifier choices, the delivery radius and
+        opening hours are all checked here, from the database. The app shows
+        this breakdown, as returned, before the pay button.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteRequest"
+      responses:
+        "201":
+          description: The quote.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/orders:
+    get:
+      operationId: listOrders
+      tags: [ordering]
+      summary: The customer's orders, newest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPage"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    post:
+      operationId: createOrder
+      tags: [ordering]
+      summary: Turns a quote into an order awaiting payment.
+      description: >
+        Returns the PaymentIntent client secret for the PaymentSheet. The
+        card is only held; it is charged when the restaurant accepts. The
+        order is placed once the payment is confirmed (see
+        confirmOrderPayment). A retry with the same Idempotency-Key returns
+        the same order. An order not paid within 15 minutes expires.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quoteId]
+              additionalProperties: false
+              properties:
+                quoteId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          description: The order and its payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/orders/{orderId}:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    get:
+      operationId: getOrder
+      tags: [ordering]
+      summary: One order, for its customer, its store's staff or its courier.
+      description: >
+        Store staff do not see the drop-off. A courier sees it only while
+        the delivery is theirs and under way. The customer sees the
+        courier's position only between pickup and drop-off.
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/orders/{orderId}/payment-confirmed:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      operationId: confirmOrderPayment
+      tags: [ordering]
+      summary: Places the order once the PaymentSheet reports success.
+      description: >
+        The service checks the payment with Stripe itself; the app's word is
+        not enough. Stripe's webhook does the same, so whichever arrives
+        first places the order and the other changes nothing.
+      responses:
+        "200":
+          description: The order, now placed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/orders/{orderId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      operationId: cancelOrder
+      tags: [ordering]
+      summary: The customer cancels before the restaurant accepts. The hold is released.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderStep"
+      responses:
+        "200":
+          description: The order, now cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # Merchant -----------------------------------------------------------------
+
+  /v1/stores/{storeId}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    patch:
+      operationId: updateStoreAvailability
+      tags: [merchant]
+      summary: Pauses or resumes new orders. For the store's staff.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [acceptingOrders]
+              additionalProperties: false
+              properties:
+                acceptingOrders:
+                  type: boolean
+      responses:
+        "200":
+          description: The store.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StoreDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/stores/{storeId}/items/{itemId}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateItemAvailability
+      tags: [merchant]
+      summary: Marks an item sold out or back. For the store's staff.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isAvailable]
+              additionalProperties: false
+              properties:
+                isAvailable:
+                  type: boolean
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuItem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/stores/{storeId}/orders:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      operationId: listStoreOrders
+      tags: [merchant]
+      summary: The kitchen queue; open orders (placed, accepted, ready), oldest first.
+      responses:
+        "200":
+          description: The queue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/orders/{orderId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      operationId: acceptOrder
+      tags: [merchant]
+      summary: Accepts a placed order. The card is charged and a courier is sought.
+      description: If the charge fails, the order is cancelled and both sides are told.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stateVersion, prepMinutes]
+              additionalProperties: false
+              properties:
+                stateVersion:
+                  type: integer
+                  minimum: 0
+                prepMinutes:
+                  type: integer
+                  minimum: 5
+                  maximum: 120
+      responses:
+        "200":
+          description: The order, now accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/orders/{orderId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      operationId: rejectOrder
+      tags: [merchant]
+      summary: Rejects a placed order. The hold is released; nothing is charged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stateVersion, reason]
+              additionalProperties: false
+              properties:
+                stateVersion:
+                  type: integer
+                  minimum: 0
+                reason:
+                  $ref: "#/components/schemas/RejectReason"
+      responses:
+        "200":
+          description: The order, now rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/orders/{orderId}/ready:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      operationId: markOrderReady
+      tags: [merchant]
+      summary: The food is ready for the courier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderStep"
+      responses:
+        "200":
+          description: The order, now ready.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # Courier ------------------------------------------------------------------
+
+  /v1/courier/status:
+    put:
+      operationId: setCourierStatus
+      tags: [courier]
+      summary: Goes online (offers start) or offline.
+      description: Going offline is refused while a delivery is under way.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [online]
+              additionalProperties: false
+              properties:
+                online:
+                  type: boolean
+                location:
+                  description: Required to go online.
+                  $ref: "#/components/schemas/GeoPoint"
+      responses:
+        "200":
+          description: The status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [online]
+                properties:
+                  online:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/courier/locations:
+    post:
+      operationId: reportCourierLocation
+      tags: [courier]
+      summary: A position while online, at most every 5 seconds.
+      description: >
+        Kept 30 days. The customer sees it only while their order is picked
+        up and on its way.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [location, accuracyM]
+              additionalProperties: false
+              properties:
+                location:
+                  $ref: "#/components/schemas/GeoPoint"
+                accuracyM:
+                  type: number
+                  minimum: 0
+                  maximum: 5000
+      responses:
+        "204":
+          description: Recorded.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/courier/work:
+    get:
+      operationId: getCourierWork
+      tags: [courier]
+      summary: The courier's open offer and current delivery, if any.
+      responses:
+        "200":
+          description: Their work.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourierWork"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/offers/{offerId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/OfferId"
+    post:
+      operationId: acceptOffer
+      tags: [courier]
+      summary: Takes the delivery. The drop-off address is shown from here on.
+      responses:
+        "200":
+          description: The delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourierJob"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/offers/{offerId}/decline:
+    parameters:
+      - $ref: "#/components/parameters/OfferId"
+    post:
+      operationId: declineOffer
+      tags: [courier]
+      summary: Passes on the delivery; it is offered to someone else.
+      responses:
+        "204":
+          description: Declined, or the offer had already closed.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/jobs/{jobId}/steps:
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: stepJob
+      tags: [courier]
+      summary: Moves the courier's delivery on; arrived, picked up, at the door, delivered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, stateVersion]
+              additionalProperties: false
+              properties:
+                to:
+                  $ref: "#/components/schemas/CourierStep"
+                stateVersion:
+                  description: The job's version, as last read.
+                  type: integer
+                  minimum: 0
+      responses:
+        "200":
+          description: The delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourierJob"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # Admin --------------------------------------------------------------------
+
+  /v1/merchant/application:
+    get:
+      operationId: getMyApplication
+      tags: [merchant]
+      summary: The caller's newest restaurant application, and the fee.
+      description: >
+        `activationFeeCents` is null while card payments are not set up;
+        applications are still taken then, and paid later.
+      responses:
+        "200":
+          description: The application, or null if the caller has none.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [application, activationFeeCents]
+                properties:
+                  application:
+                    oneOf:
+                      - $ref: "#/components/schemas/Application"
+                      - type: "null"
+                  activationFeeCents:
+                    oneOf:
+                      - $ref: "#/components/schemas/Cents"
+                      - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: applyAsRestaurant
+      tags: [merchant]
+      summary: Applies to sell on the platform as a restaurant.
+      description: >
+        Creates the merchant and a draft store, and an application waiting
+        for the activation fee. One open application per person
+        (`already_applied`); a declined restaurant may apply again. Grants
+        no role: the restaurant panel opens only when an admin approves.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplicationInput"
+      responses:
+        "201":
+          description: Applied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: Already applied (`already_applied`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/merchant/application/checkout:
+    post:
+      operationId: startActivationCheckout
+      tags: [merchant]
+      summary: A Stripe Checkout page for the activation fee.
+      description: >
+        The fee comes from the service's settings, never the client. An open
+        page is returned again rather than a second one made; an expired one
+        is replaced. `checkoutUrl` is null when the fee turns out to be paid
+        already, and the application is then in review.
+      responses:
+        "200":
+          description: Where to send the restaurant to pay.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkoutUrl, application]
+                properties:
+                  checkoutUrl:
+                    type: [string, "null"]
+                    format: uri
+                  application:
+                    $ref: "#/components/schemas/Application"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Nothing to pay now (`not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/merchant/application/confirm:
+    post:
+      operationId: confirmActivationPayment
+      tags: [merchant]
+      summary: Back from Stripe. Counts the fee if Stripe says it is paid.
+      description: >
+        Re-reads the application's own Checkout session from Stripe, so the
+        payment counts even before the webhook arrives. Takes nothing from
+        the client.
+      responses:
+        "200":
+          description: The application as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/admin/applications:
+    get:
+      operationId: listApplications
+      tags: [admin]
+      summary: Restaurant applications, newest first (at most 200).
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ApplicationState"
+      responses:
+        "200":
+          description: The applications.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applications]
+                properties:
+                  applications:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Application"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/applications/{merchantId}/approve:
+    post:
+      operationId: approveApplication
+      tags: [admin]
+      summary: Approves a paid application and opens the restaurant panel.
+      description: >
+        Only from `in_review`. Makes the merchant active and grants the
+        applicant the store's `merchant_owner` role. Written to the audit log.
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+      responses:
+        "200":
+          description: Approved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Not waiting for review (`not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/admin/applications/{merchantId}/decline:
+    post:
+      operationId: declineApplication
+      tags: [admin]
+      summary: Declines an application, refunding a paid fee in full.
+      description: >
+        From `awaiting_payment` or `in_review`. The reason is shown to the
+        restaurant. A paid fee is refunded at once; if Stripe fails, the
+        refund stays `pending` and can be retried. Written to the audit log.
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 500
+      responses:
+        "200":
+          description: Declined.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Already decided (`not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/admin/applications/{merchantId}/refund:
+    post:
+      operationId: retryApplicationRefund
+      tags: [admin]
+      summary: Tries a pending refund again, or reads where it stands.
+      parameters:
+        - $ref: "#/components/parameters/MerchantId"
+      responses:
+        "200":
+          description: The application with its refund status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationResult"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: No refund pending (`not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/admin/merchants:
+    get:
+      operationId: adminListMerchants
+      tags: [admin]
+      summary: All merchants.
+      responses:
+        "200":
+          description: The merchants.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [merchants]
+                properties:
+                  merchants:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Merchant"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: adminCreateMerchant
+      tags: [admin]
+      summary: Adds a merchant, onboarding.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MerchantInput"
+      responses:
+        "201":
+          description: The merchant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Merchant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/merchants/{merchantId}:
+    parameters:
+      - name: merchantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: adminUpdateMerchant
+      tags: [admin]
+      summary: Changes a merchant's name, status or commission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MerchantUpdate"
+      responses:
+        "200":
+          description: The merchant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Merchant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/stores:
+    get:
+      operationId: adminListStores
+      tags: [admin]
+      summary: Stores, optionally of one merchant.
+      parameters:
+        - name: merchantId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The stores.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stores]
+                properties:
+                  stores:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminStore"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: adminCreateStore
+      tags: [admin]
+      summary: Adds a store, as a draft.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreCreate"
+      responses:
+        "201":
+          description: The store.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStore"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/admin/stores/{storeId}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    patch:
+      operationId: adminUpdateStore
+      tags: [admin]
+      summary: Changes a store. Going active needs a zone, an address and hours.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreUpdate"
+      responses:
+        "200":
+          description: The store.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStore"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/admin/stores/{storeId}/hours:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    put:
+      operationId: adminSetStoreHours
+      tags: [admin]
+      summary: Replaces a store's weekly opening hours.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hours]
+              additionalProperties: false
+              properties:
+                hours:
+                  type: array
+                  maxItems: 21
+                  items:
+                    $ref: "#/components/schemas/OpeningHours"
+      responses:
+        "200":
+          description: The store.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminStore"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/zones:
+    get:
+      operationId: adminListZones
+      tags: [admin]
+      summary: All delivery zones.
+      responses:
+        "200":
+          description: The zones.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [zones]
+                properties:
+                  zones:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Zone"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: adminCreateZone
+      tags: [admin]
+      summary: Adds a delivery zone with its pricing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ZoneInput"
+      responses:
+        "201":
+          description: The zone.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Zone"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/zones/{zoneId}:
+    parameters:
+      - name: zoneId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: adminUpdateZone
+      tags: [admin]
+      summary: Changes a zone. New prices apply to new quotes only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ZoneUpdate"
+      responses:
+        "200":
+          description: The zone.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Zone"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/role-grants:
+    get:
+      operationId: adminListRoleGrants
+      tags: [admin]
+      summary: Roles held by one user, looked up by email.
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+            format: email
+            maxLength: 320
+      responses:
+        "200":
+          description: Their roles. Empty when no such user.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grants]
+                properties:
+                  grants:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoleGrantRecord"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: adminGrantRole
+      tags: [admin]
+      summary: Gives a signed-up user a merchant or courier role.
+      description: >
+        Staff roles (support, admin) cannot be granted through the API.
+        Granting a role the user already holds changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleGrantInput"
+      responses:
+        "201":
+          description: The grant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleGrantRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/role-grants/{grantId}:
+    delete:
+      operationId: adminRevokeRole
+      tags: [admin]
+      summary: Takes a merchant or courier role away, at once.
+      parameters:
+        - name: grantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/orders:
+    get:
+      operationId: adminListOrders
+      tags: [admin]
+      summary: Orders, newest first, optionally by state or store.
+      parameters:
+        - name: state
+          in: query
+          schema:
+            $ref: "#/components/schemas/OrderState"
+        - name: storeId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPage"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/admin/orders/{orderId}:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    get:
+      operationId: adminGetOrder
+      tags: [admin]
+      summary: One order with its full timeline and payment.
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOrder"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/admin/orders/{orderId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      operationId: adminCancelOrder
+      tags: [admin]
+      summary: Cancels an order that has not left the store. Releases or refunds the card.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stateVersion, reason]
+              additionalProperties: false
+              properties:
+                stateVersion:
+                  type: integer
+                  minimum: 0
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+      responses:
+        "200":
+          description: The order, now cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOrder"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  # Webhooks -----------------------------------------------------------------
+
+  /v1/webhooks/stripe:
+    post:
+      operationId: receiveStripeWebhook
+      tags: [webhooks]
+      summary: Stripe events. Checked against the Stripe-Signature header.
+      description: >
+        The signature is checked on the raw bytes, and events older than five
+        minutes are refused. Each event is stored once and processed; a
+        repeated event id is acknowledged and ignored, and one that failed
+        part-way is processed again on Stripe's retry. Not rate-limited.
+      security: []
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 2048
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Received.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/BadRequest"
+        "503":
+          description: Payments are not set up yet; Stripe retries later.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  securitySchemes:
+    supabaseAccessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        A Supabase access token, signed with the project's asymmetric key
+        (ES256 or RS256). Tokens signed with a shared secret are refused.
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    StoreId:
+      name: storeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MerchantId:
+      name: merchantId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AddressId:
+      name: addressId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OfferId:
+      name: offerId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Lat:
+      name: lat
+      in: query
+      required: true
+      schema:
+        type: number
+        minimum: -90
+        maximum: 90
+    Lng:
+      name: lng
+      in: query
+      required: true
+      schema:
+        type: number
+        minimum: -180
+        maximum: 180
+    SessionToken:
+      name: sessionToken
+      in: query
+      required: true
+      description: A UUID the app makes when the customer starts typing.
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      description: The `nextCursor` of the previous page.
+      schema:
+        type: string
+        maxLength: 200
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A UUID the app makes once per checkout and reuses on retry.
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9_-]{8,200}$"
+  responses:
+    BadRequest:
+      description: The request is malformed or a value is out of range.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthenticated:
+      description: No token, or a token that is not valid and current.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: >
+        The caller lacks the role for this, or this order or store is not
+        theirs (`forbidden`); a staff route without a second factor
+        (`mfa_required`); or their role may not take this step
+        (`actor_not_permitted`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: No such thing, or not one the caller may see.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: >
+        The thing moved on: `stale_version`, `not_allowed`,
+        `terminal_state`, `payment_not_confirmed`, `offer_unavailable` or
+        `delivery_in_progress`. Refetch and show the current state.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unprocessable:
+      description: >
+        Well-formed but not possible: `store_unavailable`,
+        `out_of_delivery_area`, `item_unavailable`, `quote_expired`,
+        `address_incomplete` or `idempotency_key_reused`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RateLimited:
+      description: Too many requests from this address. Retry later.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unavailable:
+      description: >
+        Payments are briefly unavailable (`payment_unavailable`). Retry with
+        the same Idempotency-Key.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    AppRole:
+      type: string
+      enum:
+        - customer
+        - courier
+        - merchant_owner
+        - merchant_staff
+        - support
+        - admin
+    RoleGrant:
+      type: object
+      required: [role, storeId]
+      properties:
+        role:
+          $ref: "#/components/schemas/AppRole"
+        storeId:
+          description: The store a merchant role applies to; null otherwise.
+          type: [string, "null"]
+          format: uuid
+    OrderKind:
+      type: string
+      enum: [restaurant, retail, parcel]
+    Fulfilment:
+      type: string
+      enum: [delivery, pickup]
+    OrderState:
+      type: string
+      enum:
+        - pending_payment
+        - placed
+        - accepted
+        - picking
+        - packed
+        - ready
+        - courier_assigned
+        - picked_up
+        - delivered
+        - collected
+        - undeliverable
+        - returning
+        - returned
+        - completed
+        - cancelled
+        - rejected
+        - expired
+    ActorRole:
+      type: string
+      enum: [customer, merchant, courier, provider, system, admin]
+    DeliveryJobState:
+      type: string
+      enum:
+        - unassigned
+        - offered
+        - assigned
+        - at_pickup
+        - picked_up
+        - at_dropoff
+        - delivered
+        - failed
+        - cancelled
+    DeliveryProvider:
+      type: string
+      enum: [own_fleet, uber_direct, doordash_drive]
+    ErrorCode:
+      type: string
+      description: Stable machine-readable error codes. Apps map these to copy.
+      enum:
+        - invalid_flow
+        - terminal_state
+        - not_allowed
+        - actor_not_permitted
+        - stale_version
+        - bad_request
+        - unauthenticated
+        - forbidden
+        - mfa_required
+        - not_found
+        - rate_limited
+        - internal
+        - store_unavailable
+        - out_of_delivery_area
+        - item_unavailable
+        - quote_expired
+        - address_incomplete
+        - idempotency_key_reused
+        - payment_not_confirmed
+        - payment_unavailable
+        - offer_unavailable
+        - delivery_in_progress
+        - reauthentication_required
+        - open_orders
+        - staff_account
+        - already_applied
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+          description: For logs only. Never shown to users.
+        fields:
+          type: array
+          description: For a refused form (`bad_request`), the fields that are wrong.
+          items:
+            type: string
+
+    # Restaurant onboarding --------------------------------------------------
+
+    ApplicationState:
+      type: string
+      enum: [awaiting_payment, in_review, approved, declined]
+    Cuisine:
+      type: string
+      enum:
+        - American
+        - BBQ
+        - Bakery & Cafe
+        - Breakfast
+        - Burgers
+        - Caribbean
+        - Chicken
+        - Chinese
+        - Desserts
+        - Halal
+        - Healthy
+        - Indian
+        - Italian
+        - Japanese
+        - Korean
+        - Mediterranean
+        - Mexican
+        - Middle Eastern
+        - Pizza
+        - Sandwiches
+        - Seafood
+        - Soul Food
+        - Thai
+        - Vegan
+        - Vietnamese
+        - Wings
+        - Other
+    UsState:
+      type: string
+      description: The 50 states and DC, by postal code.
+      enum: [AL, AK, AZ, AR, CA, CO, CT, DE, DC, FL, GA, HI, ID, IL, IN, IA,
+        KS, KY, LA, ME, MD, MA, MI, MN, MS, MO, MT, NE, NV, NH, NJ, NM, NY,
+        NC, ND, OH, OK, OR, PA, RI, SC, SD, TN, TX, UT, VT, VA, WA, WV, WI,
+        WY]
+    UsTimeZone:
+      type: string
+      enum:
+        - America/New_York
+        - America/Chicago
+        - America/Denver
+        - America/Phoenix
+        - America/Los_Angeles
+        - America/Anchorage
+        - Pacific/Honolulu
+    ApplicationInput:
+      type: object
+      description: >
+        Text is trimmed, runs of spaces folded, and limited to letters,
+        digits, spaces and the punctuation names and addresses use.
+      required: [restaurantName, legalName, contactName, phone, cuisine,
+        addressLine1, city, state, postalCode, timeZone]
+      properties:
+        restaurantName:
+          type: string
+          maxLength: 80
+        legalName:
+          type: string
+          maxLength: 200
+          description: The business's legal name, as registered.
+        contactName:
+          type: string
+          maxLength: 120
+        phone:
+          type: string
+          maxLength: 30
+          description: A US number in any usual form; stored as E.164.
+        cuisine:
+          $ref: "#/components/schemas/Cuisine"
+        addressLine1:
+          type: string
+          maxLength: 200
+        addressLine2:
+          type: [string, "null"]
+          maxLength: 100
+        city:
+          type: string
+          maxLength: 100
+        state:
+          $ref: "#/components/schemas/UsState"
+        postalCode:
+          type: string
+          pattern: "^[0-9]{5}(-[0-9]{4})?$"
+        timeZone:
+          $ref: "#/components/schemas/UsTimeZone"
+    Application:
+      type: object
+      required: [merchantId, storeId, state, restaurantName, legalName,
+        contactName, phone, cuisine, address, timeZone, feeCents, paidAt,
+        decidedAt, declineReason, refundStatus, createdAt]
+      properties:
+        merchantId:
+          type: string
+          format: uuid
+        storeId:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/ApplicationState"
+        restaurantName:
+          type: string
+        legalName:
+          type: string
+        contactName:
+          type: string
+        phone:
+          type: string
+          description: E.164, e.g. +15125550142.
+        cuisine:
+          $ref: "#/components/schemas/Cuisine"
+        address:
+          type: object
+          required: [line1, line2, city, state, postalCode]
+          properties:
+            line1:
+              type: string
+            line2:
+              type: [string, "null"]
+            city:
+              type: string
+            state:
+              $ref: "#/components/schemas/UsState"
+            postalCode:
+              type: string
+        timeZone:
+          $ref: "#/components/schemas/UsTimeZone"
+        feeCents:
+          description: The fee shown at checkout; null until a checkout is made.
+          oneOf:
+            - $ref: "#/components/schemas/Cents"
+            - type: "null"
+        paidAt:
+          type: [string, "null"]
+          format: date-time
+        decidedAt:
+          type: [string, "null"]
+          format: date-time
+        declineReason:
+          type: [string, "null"]
+        refundStatus:
+          description: Set only for a declined application that was paid.
+          oneOf:
+            - type: string
+              enum: [pending, succeeded, failed]
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+    ApplicationResult:
+      type: object
+      required: [application]
+      properties:
+        application:
+          $ref: "#/components/schemas/Application"
+
+    # Shared values ----------------------------------------------------------
+
+    Cents:
+      description: An amount in cents of the currency it sits with (USD).
+      type: integer
+      minimum: 0
+    Currency:
+      type: string
+      pattern: "^[A-Z]{3}$"
+    GeoPoint:
+      type: object
+      required: [lat, lng]
+      additionalProperties: false
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+    PostalAddress:
+      description: A US street address.
+      type: object
+      required: [line1, line2, city, region, postalCode]
+      properties:
+        line1:
+          type: string
+          minLength: 1
+          maxLength: 200
+        line2:
+          description: Apartment, suite or unit.
+          type: [string, "null"]
+          maxLength: 100
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        region:
+          description: Two-letter state code.
+          type: string
+          pattern: "^[A-Z]{2}$"
+        postalCode:
+          type: string
+          pattern: "^[0-9]{5}(-[0-9]{4})?$"
+    EtaRange:
+      description: Minutes from now until delivery, as a range.
+      type: object
+      required: [min, max]
+      properties:
+        min:
+          type: integer
+          minimum: 0
+        max:
+          type: integer
+          minimum: 0
+
+    # Account and places -----------------------------------------------------
+
+    DropoffChoice:
+      type: string
+      enum: [hand_to_me, leave_at_door]
+    Address:
+      type: object
+      required:
+        [id, label, address, location, instructions, dropoff, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          description: Home, Work or the customer's own name for it.
+          type: [string, "null"]
+          maxLength: 40
+        address:
+          $ref: "#/components/schemas/PostalAddress"
+        location:
+          $ref: "#/components/schemas/GeoPoint"
+        instructions:
+          description: Gate code and notes for the courier.
+          type: [string, "null"]
+          maxLength: 500
+        dropoff:
+          $ref: "#/components/schemas/DropoffChoice"
+        createdAt:
+          type: string
+          format: date-time
+    AddressCreate:
+      type: object
+      required: [placeId]
+      additionalProperties: false
+      properties:
+        placeId:
+          type: string
+          minLength: 1
+          maxLength: 300
+        pin:
+          description: Where the customer moved the pin, if they did.
+          $ref: "#/components/schemas/GeoPoint"
+        line2:
+          type: [string, "null"]
+          maxLength: 100
+        label:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 40
+        instructions:
+          type: [string, "null"]
+          maxLength: 500
+        dropoff:
+          $ref: "#/components/schemas/DropoffChoice"
+    AddressUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        line2:
+          type: [string, "null"]
+          maxLength: 100
+        label:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 40
+        instructions:
+          type: [string, "null"]
+          maxLength: 500
+        dropoff:
+          $ref: "#/components/schemas/DropoffChoice"
+    AppName:
+      type: string
+      enum: [customer, courier, merchant]
+    DevicePlatform:
+      type: string
+      enum: [android, ios]
+    DeviceRegistration:
+      type: object
+      required: [token, app, platform]
+      additionalProperties: false
+      properties:
+        token:
+          description: The Firebase Cloud Messaging registration token.
+          type: string
+          minLength: 16
+          maxLength: 4096
+        app:
+          $ref: "#/components/schemas/AppName"
+        platform:
+          $ref: "#/components/schemas/DevicePlatform"
+    PlaceSuggestion:
+      type: object
+      required: [placeId, primaryText, secondaryText]
+      properties:
+        placeId:
+          type: string
+        primaryText:
+          description: The street address, e.g. "100 Congress Ave".
+          type: string
+        secondaryText:
+          description: The rest, e.g. "Austin, TX, USA".
+          type: string
+    Place:
+      type: object
+      required: [placeId, address, location]
+      properties:
+        placeId:
+          type: string
+        address:
+          $ref: "#/components/schemas/PostalAddress"
+        location:
+          $ref: "#/components/schemas/GeoPoint"
+
+    # Browse -----------------------------------------------------------------
+
+    Vertical:
+      type: string
+      enum: [restaurants, pickup, shops, grocery, parcel, dine_in]
+    VerticalTile:
+      type: object
+      required: [vertical, status]
+      properties:
+        vertical:
+          $ref: "#/components/schemas/Vertical"
+        status:
+          type: string
+          enum: [live, coming_soon]
+    Home:
+      type: object
+      required: [deliverable, verticals, stores]
+      properties:
+        deliverable:
+          description: False when no delivery zone covers the point.
+          type: boolean
+        verticals:
+          type: array
+          items:
+            $ref: "#/components/schemas/VerticalTile"
+        stores:
+          description: Open stores first, then the closest.
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/StoreCard"
+    StoreCard:
+      type: object
+      required:
+        - id
+        - name
+        - imageUrl
+        - isOpen
+        - acceptingOrders
+        - distanceM
+        - deliveryFeeCents
+        - serviceFeeBps
+        - eta
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        isOpen:
+          description: Inside its opening hours now.
+          type: boolean
+        acceptingOrders:
+          description: False while the restaurant has paused new orders.
+          type: boolean
+        distanceM:
+          description: Straight-line distance to the point.
+          type: integer
+          minimum: 0
+        deliveryFeeCents:
+          $ref: "#/components/schemas/Cents"
+        serviceFeeBps:
+          description: The service fee rate (1000 = 10%), shown with the delivery fee.
+          type: integer
+          minimum: 0
+        eta:
+          $ref: "#/components/schemas/EtaRange"
+    SearchItem:
+      type: object
+      required: [storeId, storeName, itemId, name, priceCents, imageUrl]
+      properties:
+        storeId:
+          type: string
+          format: uuid
+        storeName:
+          type: string
+        itemId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        priceCents:
+          $ref: "#/components/schemas/Cents"
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+    OpeningHours:
+      description: >
+        One opening on a weekday, in the store's time zone. A closing time
+        earlier than the opening time runs past midnight.
+      type: object
+      required: [weekday, opensAt, closesAt]
+      additionalProperties: false
+      properties:
+        weekday:
+          description: 0 is Sunday, 6 is Saturday.
+          type: integer
+          minimum: 0
+          maximum: 6
+        opensAt:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        closesAt:
+          type: string
+          pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    StoreDetail:
+      type: object
+      required:
+        - id
+        - name
+        - imageUrl
+        - address
+        - location
+        - timezone
+        - hours
+        - isOpen
+        - acceptingOrders
+        - prepMinutes
+        - fees
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        address:
+          $ref: "#/components/schemas/PostalAddress"
+        location:
+          $ref: "#/components/schemas/GeoPoint"
+        timezone:
+          description: IANA name, e.g. America/Chicago.
+          type: string
+        hours:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningHours"
+        isOpen:
+          type: boolean
+        acceptingOrders:
+          type: boolean
+        prepMinutes:
+          type: integer
+          minimum: 5
+          maximum: 120
+        fees:
+          $ref: "#/components/schemas/FeeSchedule"
+    FeeSchedule:
+      description: The zone's fees, so the cart can show them before a quote.
+      type: object
+      required:
+        - deliveryFeeCents
+        - serviceFeeBps
+        - serviceFeeMinCents
+        - serviceFeeMaxCents
+        - smallOrderThresholdCents
+        - smallOrderFeeCents
+      properties:
+        deliveryFeeCents:
+          $ref: "#/components/schemas/Cents"
+        serviceFeeBps:
+          type: integer
+          minimum: 0
+        serviceFeeMinCents:
+          $ref: "#/components/schemas/Cents"
+        serviceFeeMaxCents:
+          $ref: "#/components/schemas/Cents"
+        smallOrderThresholdCents:
+          description: Subtotals under this pay the small-order fee.
+          $ref: "#/components/schemas/Cents"
+        smallOrderFeeCents:
+          $ref: "#/components/schemas/Cents"
+    Menu:
+      type: object
+      required: [store, categories]
+      properties:
+        store:
+          $ref: "#/components/schemas/StoreDetail"
+        categories:
+          description: In menu order. Items without a category come last, under a null id.
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuCategory"
+    MenuCategory:
+      type: object
+      required: [id, name, items]
+      properties:
+        id:
+          type: [string, "null"]
+          format: uuid
+        name:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuItem"
+    MenuItem:
+      type: object
+      required:
+        [id, name, description, priceCents, imageUrl, isAvailable, modifierGroups]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, "null"]
+        priceCents:
+          $ref: "#/components/schemas/Cents"
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        isAvailable:
+          type: boolean
+        modifierGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModifierGroup"
+    ModifierGroup:
+      type: object
+      required: [id, name, minChoices, maxChoices, options]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        minChoices:
+          description: 0 means optional; 1 or more means required.
+          type: integer
+          minimum: 0
+        maxChoices:
+          type: integer
+          minimum: 1
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModifierOption"
+    ModifierOption:
+      type: object
+      required: [id, name, priceCents, isAvailable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        priceCents:
+          $ref: "#/components/schemas/Cents"
+        isAvailable:
+          type: boolean
+
+    # Ordering ---------------------------------------------------------------
+
+    QuoteRequest:
+      type: object
+      required: [storeId, addressId, lines]
+      additionalProperties: false
+      properties:
+        storeId:
+          type: string
+          format: uuid
+        addressId:
+          type: string
+          format: uuid
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [itemId, quantity, optionIds]
+            additionalProperties: false
+            properties:
+              itemId:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 99
+              optionIds:
+                type: array
+                maxItems: 20
+                uniqueItems: true
+                items:
+                  type: string
+                  format: uuid
+    MoneyBreakdown:
+      description: The itemised total, exactly as charged.
+      type: object
+      required:
+        - currency
+        - subtotalCents
+        - deliveryFeeCents
+        - serviceFeeCents
+        - smallOrderFeeCents
+        - taxCents
+        - tipCents
+        - totalCents
+      properties:
+        currency:
+          $ref: "#/components/schemas/Currency"
+        subtotalCents:
+          $ref: "#/components/schemas/Cents"
+        deliveryFeeCents:
+          $ref: "#/components/schemas/Cents"
+        serviceFeeCents:
+          $ref: "#/components/schemas/Cents"
+        smallOrderFeeCents:
+          $ref: "#/components/schemas/Cents"
+        taxCents:
+          $ref: "#/components/schemas/Cents"
+        tipCents:
+          description: Always 0 until tipping arrives in P3.
+          $ref: "#/components/schemas/Cents"
+        totalCents:
+          $ref: "#/components/schemas/Cents"
+    LineOption:
+      type: object
+      required: [name, priceCents]
+      properties:
+        name:
+          type: string
+        priceCents:
+          $ref: "#/components/schemas/Cents"
+    OrderLine:
+      type: object
+      required: [name, quantity, unitPriceCents, options, lineTotalCents]
+      properties:
+        name:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        unitPriceCents:
+          description: The item's price plus its options, for one.
+          $ref: "#/components/schemas/Cents"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineOption"
+        lineTotalCents:
+          $ref: "#/components/schemas/Cents"
+    Quote:
+      type: object
+      required: [id, storeId, addressId, expiresAt, lines, money, eta]
+      properties:
+        id:
+          type: string
+          format: uuid
+        storeId:
+          type: string
+          format: uuid
+        addressId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
+        money:
+          $ref: "#/components/schemas/MoneyBreakdown"
+        eta:
+          $ref: "#/components/schemas/EtaRange"
+    CreatedOrder:
+      type: object
+      required: [order, paymentClientSecret]
+      properties:
+        order:
+          $ref: "#/components/schemas/OrderDetail"
+        paymentClientSecret:
+          description: For the Stripe PaymentSheet. Never logged or stored by the app.
+          type: string
+    OrderStep:
+      type: object
+      required: [stateVersion]
+      additionalProperties: false
+      properties:
+        stateVersion:
+          description: The order's version, as last read.
+          type: integer
+          minimum: 0
+    Order:
+      type: object
+      required: [id, kind, fulfilment, state, stateVersion, currency]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/OrderKind"
+        fulfilment:
+          $ref: "#/components/schemas/Fulfilment"
+        storeId:
+          description: Null for parcels.
+          type: [string, "null"]
+          format: uuid
+        state:
+          $ref: "#/components/schemas/OrderState"
+        stateVersion:
+          type: integer
+          minimum: 0
+        currency:
+          $ref: "#/components/schemas/Currency"
+    OrderSummary:
+      type: object
+      required:
+        [id, storeName, state, stateVersion, itemCount, totalCents, currency, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        storeName:
+          type: string
+        state:
+          $ref: "#/components/schemas/OrderState"
+        stateVersion:
+          type: integer
+          minimum: 0
+        itemCount:
+          type: integer
+          minimum: 1
+        totalCents:
+          $ref: "#/components/schemas/Cents"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        createdAt:
+          type: string
+          format: date-time
+    OrderPage:
+      type: object
+      required: [orders, nextCursor]
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderSummary"
+        nextCursor:
+          description: Null on the last page.
+          type: [string, "null"]
+    OrderStore:
+      type: object
+      required: [id, name, imageUrl, address, location]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        address:
+          $ref: "#/components/schemas/PostalAddress"
+        location:
+          $ref: "#/components/schemas/GeoPoint"
+    Dropoff:
+      description: The address as it was when the order was placed.
+      type: object
+      required: [address, location, instructions, dropoff]
+      properties:
+        address:
+          $ref: "#/components/schemas/PostalAddress"
+        location:
+          $ref: "#/components/schemas/GeoPoint"
+        instructions:
+          type: [string, "null"]
+        dropoff:
+          $ref: "#/components/schemas/DropoffChoice"
+    TimelineStep:
+      type: object
+      required: [state, at]
+      properties:
+        state:
+          $ref: "#/components/schemas/OrderState"
+        at:
+          type: string
+          format: date-time
+    CourierPosition:
+      type: object
+      required: [location, recordedAt]
+      properties:
+        location:
+          $ref: "#/components/schemas/GeoPoint"
+        recordedAt:
+          type: string
+          format: date-time
+    OrderDelivery:
+      type: object
+      required: [jobId, state, stateVersion, courierFirstName, courierPosition]
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/DeliveryJobState"
+        stateVersion:
+          type: integer
+          minimum: 0
+        courierFirstName:
+          description: Null until a courier has the delivery.
+          type: [string, "null"]
+        courierPosition:
+          description: Only between pickup and drop-off.
+          oneOf:
+            - $ref: "#/components/schemas/CourierPosition"
+            - type: "null"
+    OrderDetail:
+      type: object
+      required:
+        - id
+        - kind
+        - fulfilment
+        - state
+        - stateVersion
+        - store
+        - customerFirstName
+        - lines
+        - money
+        - dropoff
+        - estimatedReadyAt
+        - timeline
+        - delivery
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/OrderKind"
+        fulfilment:
+          $ref: "#/components/schemas/Fulfilment"
+        state:
+          $ref: "#/components/schemas/OrderState"
+        stateVersion:
+          type: integer
+          minimum: 0
+        store:
+          $ref: "#/components/schemas/OrderStore"
+        customerFirstName:
+          description: For store staff and the courier, to call the order out.
+          type: [string, "null"]
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderLine"
+        money:
+          $ref: "#/components/schemas/MoneyBreakdown"
+        dropoff:
+          description: Null for store staff, and for a courier who no longer has it.
+          oneOf:
+            - $ref: "#/components/schemas/Dropoff"
+            - type: "null"
+        estimatedReadyAt:
+          type: [string, "null"]
+          format: date-time
+        timeline:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineStep"
+        delivery:
+          description: Null until a courier is being sought.
+          oneOf:
+            - $ref: "#/components/schemas/OrderDelivery"
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+
+    # Merchant ---------------------------------------------------------------
+
+    RejectReason:
+      type: string
+      enum: [too_busy, item_unavailable, closing_soon, other]
+
+    # Courier ----------------------------------------------------------------
+
+    CourierStep:
+      type: string
+      enum: [at_pickup, picked_up, at_dropoff, delivered]
+    Offer:
+      description: What a courier sees before accepting. The drop-off is only an area.
+      type: object
+      required:
+        - id
+        - expiresAt
+        - storeName
+        - pickupAddress
+        - dropoffArea
+        - payCents
+        - distanceM
+        - pickupDistanceM
+      properties:
+        id:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        storeName:
+          type: string
+        pickupAddress:
+          type: string
+        dropoffArea:
+          description: City and ZIP code.
+          type: string
+        payCents:
+          $ref: "#/components/schemas/Cents"
+        distanceM:
+          description: Pickup to drop-off.
+          type: integer
+          minimum: 0
+        pickupDistanceM:
+          description: From the courier to the pickup.
+          type: integer
+          minimum: 0
+    CourierJob:
+      type: object
+      required:
+        [id, orderId, state, stateVersion, payCents, distanceM, itemCount, pickup, dropoff]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/DeliveryJobState"
+        stateVersion:
+          type: integer
+          minimum: 0
+        payCents:
+          $ref: "#/components/schemas/Cents"
+        distanceM:
+          type: integer
+          minimum: 0
+        itemCount:
+          type: integer
+          minimum: 1
+        pickup:
+          type: object
+          required: [storeName, address, location, orderState, estimatedReadyAt]
+          properties:
+            storeName:
+              type: string
+            address:
+              $ref: "#/components/schemas/PostalAddress"
+            location:
+              $ref: "#/components/schemas/GeoPoint"
+            orderState:
+              description: Whether the food is ready yet.
+              $ref: "#/components/schemas/OrderState"
+            estimatedReadyAt:
+              type: [string, "null"]
+              format: date-time
+        dropoff:
+          type: object
+          required: [customerFirstName, address, location, instructions, dropoff]
+          properties:
+            customerFirstName:
+              type: [string, "null"]
+            address:
+              $ref: "#/components/schemas/PostalAddress"
+            location:
+              $ref: "#/components/schemas/GeoPoint"
+            instructions:
+              type: [string, "null"]
+            dropoff:
+              $ref: "#/components/schemas/DropoffChoice"
+    CourierWork:
+      type: object
+      required: [online, offer, job]
+      properties:
+        online:
+          type: boolean
+        offer:
+          oneOf:
+            - $ref: "#/components/schemas/Offer"
+            - type: "null"
+        job:
+          oneOf:
+            - $ref: "#/components/schemas/CourierJob"
+            - type: "null"
+
+    # Admin ------------------------------------------------------------------
+
+    MerchantStatus:
+      type: string
+      enum: [onboarding, active, suspended]
+    Merchant:
+      type: object
+      required: [id, legalName, status, commissionBps, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        legalName:
+          type: string
+        status:
+          $ref: "#/components/schemas/MerchantStatus"
+        commissionBps:
+          description: The platform's commission (1500 = 15%).
+          type: integer
+          minimum: 0
+          maximum: 3000
+        createdAt:
+          type: string
+          format: date-time
+    MerchantInput:
+      type: object
+      required: [legalName, commissionBps]
+      additionalProperties: false
+      properties:
+        legalName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        commissionBps:
+          type: integer
+          minimum: 0
+          maximum: 3000
+    MerchantUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        legalName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        status:
+          $ref: "#/components/schemas/MerchantStatus"
+        commissionBps:
+          type: integer
+          minimum: 0
+          maximum: 3000
+    StoreStatus:
+      type: string
+      enum: [draft, active, paused, closed]
+    AdminStore:
+      type: object
+      required:
+        - id
+        - merchantId
+        - name
+        - status
+        - timezone
+        - zoneId
+        - address
+        - location
+        - deliveryRadiusM
+        - prepMinutes
+        - acceptingOrders
+        - imageUrl
+        - hours
+      properties:
+        id:
+          type: string
+          format: uuid
+        merchantId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/StoreStatus"
+        timezone:
+          type: string
+        zoneId:
+          type: [string, "null"]
+          format: uuid
+        address:
+          description: Null until set.
+          oneOf:
+            - $ref: "#/components/schemas/PostalAddress"
+            - type: "null"
+        location:
+          oneOf:
+            - $ref: "#/components/schemas/GeoPoint"
+            - type: "null"
+        deliveryRadiusM:
+          type: integer
+          minimum: 500
+          maximum: 30000
+        prepMinutes:
+          type: integer
+          minimum: 5
+          maximum: 120
+        acceptingOrders:
+          type: boolean
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        hours:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningHours"
+    StoreCreate:
+      description: A restaurant, created as a draft.
+      type: object
+      required: [merchantId, name, timezone]
+      additionalProperties: false
+      properties:
+        merchantId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        timezone:
+          description: IANA name, e.g. America/Chicago.
+          type: string
+          maxLength: 64
+    StoreUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        status:
+          $ref: "#/components/schemas/StoreStatus"
+        timezone:
+          type: string
+          maxLength: 64
+        zoneId:
+          type: string
+          format: uuid
+        placeId:
+          description: Sets the address and point from Google Places.
+          type: string
+          minLength: 1
+          maxLength: 300
+        line2:
+          type: [string, "null"]
+          maxLength: 100
+        deliveryRadiusM:
+          type: integer
+          minimum: 500
+          maximum: 30000
+        prepMinutes:
+          type: integer
+          minimum: 5
+          maximum: 120
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+          pattern: "^https://"
+          maxLength: 500
+    MultiPolygon:
+      description: GeoJSON, longitude first, rings closed.
+      type: object
+      required: [type, coordinates]
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          const: MultiPolygon
+        coordinates:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: array
+            minItems: 1
+            items:
+              type: array
+              minItems: 4
+              maxItems: 2000
+              items:
+                type: array
+                minItems: 2
+                maxItems: 2
+                items:
+                  type: number
+    ZoneStatus:
+      type: string
+      enum: [active, paused]
+    ZoneSettings:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          $ref: "#/components/schemas/ZoneStatus"
+        area:
+          $ref: "#/components/schemas/MultiPolygon"
+        deliveryFeeCents:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        serviceFeeBps:
+          type: integer
+          minimum: 0
+          maximum: 3000
+        serviceFeeMinCents:
+          type: integer
+          minimum: 0
+        serviceFeeMaxCents:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        smallOrderThresholdCents:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        smallOrderFeeCents:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        taxBps:
+          description: Interim sales tax rate until the P3 tax engine.
+          type: integer
+          minimum: 0
+          maximum: 1500
+        courierBasePayCents:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        courierPayPerMileCents:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        offerRadiusM:
+          type: integer
+          minimum: 500
+          maximum: 50000
+    Zone:
+      allOf:
+        - $ref: "#/components/schemas/ZoneSettings"
+        - type: object
+          required:
+            - id
+            - name
+            - status
+            - area
+            - deliveryFeeCents
+            - serviceFeeBps
+            - serviceFeeMinCents
+            - serviceFeeMaxCents
+            - smallOrderThresholdCents
+            - smallOrderFeeCents
+            - taxBps
+            - courierBasePayCents
+            - courierPayPerMileCents
+            - offerRadiusM
+          properties:
+            id:
+              type: string
+              format: uuid
+    ZoneInput:
+      allOf:
+        - $ref: "#/components/schemas/ZoneSettings"
+        - type: object
+          required:
+            - name
+            - area
+            - deliveryFeeCents
+            - serviceFeeBps
+            - serviceFeeMaxCents
+            - courierBasePayCents
+            - courierPayPerMileCents
+    ZoneUpdate:
+      allOf:
+        - $ref: "#/components/schemas/ZoneSettings"
+        - type: object
+          minProperties: 1
+    GrantableRole:
+      description: Roles the admin API may grant. Staff roles are granted by hand.
+      type: string
+      enum: [courier, merchant_owner, merchant_staff]
+    RoleGrantInput:
+      type: object
+      required: [email, role]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        role:
+          $ref: "#/components/schemas/GrantableRole"
+        storeId:
+          description: Required for merchant roles, absent for couriers.
+          type: string
+          format: uuid
+    RoleGrantRecord:
+      type: object
+      required: [id, userId, email, role, storeId, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/AppRole"
+        storeId:
+          type: [string, "null"]
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    PaymentStatus:
+      type: string
+      enum: [creating, requires_payment, authorized, captured, canceled, failed]
+    OrderEvent:
+      type: object
+      required: [fromState, toState, actorRole, actorId, stateVersion, reason, at]
+      properties:
+        fromState:
+          $ref: "#/components/schemas/OrderState"
+        toState:
+          $ref: "#/components/schemas/OrderState"
+        actorRole:
+          $ref: "#/components/schemas/ActorRole"
+        actorId:
+          type: [string, "null"]
+          format: uuid
+        stateVersion:
+          type: integer
+          minimum: 1
+        reason:
+          type: [string, "null"]
+        at:
+          type: string
+          format: date-time
+    AdminOrder:
+      allOf:
+        - $ref: "#/components/schemas/OrderDetail"
+        - type: object
+          required: [customerId, events, payment]
+          properties:
+            customerId:
+              type: string
+              format: uuid
+            events:
+              type: array
+              items:
+                $ref: "#/components/schemas/OrderEvent"
+            payment:
+              description: Null before checkout reached Stripe.
+              oneOf:
+                - type: object
+                  required:
+                    [status, amountCents, capturedCents, refundedCents, intentId]
+                  properties:
+                    status:
+                      $ref: "#/components/schemas/PaymentStatus"
+                    amountCents:
+                      $ref: "#/components/schemas/Cents"
+                    capturedCents:
+                      $ref: "#/components/schemas/Cents"
+                    refundedCents:
+                      $ref: "#/components/schemas/Cents"
+                    intentId:
+                      description: The Stripe PaymentIntent id, for support.
+                      type: [string, "null"]
+                - type: "null"

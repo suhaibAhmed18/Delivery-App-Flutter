@@ -1,0 +1,32 @@
+name: design_system
+description: Greenhouse design system shared by the three apps. Tokens, theme, the glass material and core components.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.2
+  flutter: ">=3.50.2"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  intl: any
+  lucide_icons_flutter: ^4.0.5
+  material_ui: ^1.13.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: fonts/Manrope-Variable.ttf
+    - family: BricolageGrotesque
+      fonts:
+        - asset: fonts/BricolageGrotesque-Variable.ttf
+  assets:
+    # SIL Open Font License texts, shown on each app's licences page.
+    - fonts/OFL-Manrope.txt
+    - fonts/OFL-BricolageGrotesque.txt

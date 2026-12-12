@@ -1,3 +1,8 @@
 packages:
   - backend/service
   - apps/admin
+
+overrides:
+  # GHSA-3924-r96c-gp9w (low): lint tooling only. Remove once eslint pulls a
+  # fixed minimatch itself.
+  "minimatch@>=11.0.6 <11.0.10": ^11.0.10

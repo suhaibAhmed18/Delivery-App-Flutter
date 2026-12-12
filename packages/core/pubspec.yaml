@@ -1,0 +1,13 @@
+name: core
+description: Pure Dart building blocks shared by every app. No Flutter, no I/O.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  meta: ^1.19.0
+
+dev_dependencies:
+  test: ^1.32.0

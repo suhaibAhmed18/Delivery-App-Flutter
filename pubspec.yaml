@@ -1,0 +1,41 @@
+name: delivery_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.14.2
+
+workspace:
+  - packages/api_client
+  - packages/auth
+  - packages/core
+  - packages/design_system
+  - packages/domain
+  - packages/platform_kit
+  - apps/customer
+  - apps/courier
+  - apps/merchant
+  - tools/preview
+
+dev_dependencies:
+  melos: ^8.10.2
+  very_good_analysis: ^11.1.0
+
+melos:
+  # Local: the FVM-pinned SDK (.fvmrc). CI sets MELOS_SDK_PATH=auto.
+  sdkPath: .fvm/flutter_sdk
+  scripts:
+    analyze:
+      description: Analyze every package, failing on infos.
+      exec: dart analyze --fatal-infos .
+    test:dart:
+      description: Tests for pure Dart packages.
+      exec: dart test
+      packageFilters:
+        dirExists: test
+        flutter: false
+    test:flutter:
+      description: Tests for Flutter packages and apps.
+      exec: flutter test
+      packageFilters:
+        dirExists: test
+        flutter: true

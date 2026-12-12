@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Actions are pinned to full commit SHAs (tag in the comment): a moved or
+# hijacked tag cannot change what runs here.
+jobs:
+  backend:
+    name: Backend and admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Same major version as the Supabase projects, with PostGIS.
+        image: postgis/postgis:17-3.7@sha256:d13c1e99e114865fa4194129f5f0631abb192eba184d697b1da5277b287831e6
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Service checks
+        working-directory: backend/service
+        run: |
+          pnpm format:check
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm test:e2e
+          pnpm build
+      - name: Database tests (migrations from zero)
+        working-directory: backend/service
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: pnpm test:db
+      - name: Admin checks
+        working-directory: apps/admin
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm build
+
+  flutter:
+    name: Flutter
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: flutter-version
+        name: Read the pinned Flutter version
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed apps packages tools
+      - run: dart analyze --fatal-infos
+      - name: Tests
+        run: |
+          for pkg in packages/core packages/domain; do
+            (cd "$pkg" && dart test)
+          done
+          for pkg in packages/platform_kit packages/design_system packages/auth \
+            tools/preview \
+            apps/customer apps/courier apps/merchant; do
+            (cd "$pkg" && flutter test)
+          done
+
+  android:
+    name: Android release builds
+    if: github.event_name == 'push'
+    needs: flutter
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - id: flutter-version
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build app bundles (staging flavor, obfuscated)
+        run: |
+          for app in customer courier merchant; do
+            (cd "apps/$app" && flutter build appbundle --release --flavor staging \
+              --obfuscate --split-debug-info="$GITHUB_WORKSPACE/symbols/android/$app")
+          done
+      # Symbols turn obfuscated crash reports back into readable stack traces.
+      - name: Keep the symbol files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-symbols
+          path: symbols/android
+          retention-days: 90

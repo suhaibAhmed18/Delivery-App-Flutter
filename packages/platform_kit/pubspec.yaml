@@ -1,0 +1,16 @@
+name: platform_kit
+description: Platform services shared by the apps. Build flavors today; push, flags, crash reporting and secure storage as their accounts are set up.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.2
+  flutter: ">=3.50.2"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
