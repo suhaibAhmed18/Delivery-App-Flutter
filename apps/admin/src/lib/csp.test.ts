@@ -14,7 +14,8 @@ describe("contentSecurityPolicy", () => {
     expect(d.get("connect-src")).toEqual(["'self'"]);
     expect(d.get("object-src")).toEqual(["'none'"]);
     expect(d.get("frame-ancestors")).toEqual(["'none'"]);
-    expect(d.get("form-action")).toEqual(["'self'"]);
+    // Only the activation-fee form goes on, by redirect, to Stripe Checkout.
+    expect(d.get("form-action")).toEqual(["'self'", "https://checkout.stripe.com"]);
     expect(d.has("upgrade-insecure-requests")).toBe(true);
   });
 

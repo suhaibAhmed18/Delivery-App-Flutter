@@ -11,9 +11,12 @@ export function hasRole(roles: readonly RoleGrant[], ...wanted: AppRole[]): bool
   return roles.some((grant) => wanted.includes(grant.role));
 }
 
-/** Where someone lands after signing in: their panel, or their account. */
+/**
+ * Where someone lands after signing in: their panel. This site is for
+ * restaurants and the operations team, so everyone else lands on the
+ * restaurant page, which starts an application or shows the one they have.
+ */
 export function homeFor(roles: readonly RoleGrant[]): string {
   if (hasRole(roles, "admin", "support")) return "/admin";
-  if (hasRole(roles, "merchant_owner", "merchant_staff")) return "/restaurant";
-  return "/account";
+  return "/restaurant";
 }

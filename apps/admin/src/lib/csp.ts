@@ -3,7 +3,8 @@
  * site and only when they carry this request's nonce ('strict-dynamic' lets
  * those load their own chunks), so injected markup cannot run script.
  * Every call to Supabase and the service happens on the server, so the page
- * itself connects only to this site.
+ * itself connects only to this site. Forms post only here; the one that
+ * pays the activation fee may then be redirected on to Stripe Checkout.
  */
 export function contentSecurityPolicy(nonce: string, development: boolean): string {
   return [
@@ -19,7 +20,7 @@ export function contentSecurityPolicy(nonce: string, development: boolean): stri
     `connect-src 'self'${development ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    "form-action 'self' https://checkout.stripe.com",
     "frame-ancestors 'none'",
     ...(development ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");

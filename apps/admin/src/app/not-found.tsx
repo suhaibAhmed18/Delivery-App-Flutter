@@ -1,8 +1,13 @@
 import { Compass } from "lucide-react";
+import type { Metadata } from "next";
 
 import { Logo } from "@/components/logo";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+
+// Replaces the title of the page that called notFound(), so a page someone
+// may not see doesn't name itself in the tab.
+export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (

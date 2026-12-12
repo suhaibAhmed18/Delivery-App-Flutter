@@ -37,7 +37,9 @@ export function SignUpForm() {
           <input
             type="checkbox"
             name="terms"
-            required
+            // Not `required`: browsers would flag the unticked box as invalid
+            // before anyone touches it. The server checks it.
+            aria-required
             aria-invalid={termsError ? true : undefined}
             aria-describedby={termsError ? "terms-error" : undefined}
             className="mt-0.5 size-5 shrink-0 rounded-[6px] accent-[var(--gh-primary)]"

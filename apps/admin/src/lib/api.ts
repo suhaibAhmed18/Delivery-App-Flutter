@@ -2,11 +2,12 @@ import "server-only";
 
 import { env } from "@/lib/env";
 
-/** What the service answers when it refuses a request: `{ code }` only. */
+/** What the service answers when it refuses a request: a code, and for a form the wrong fields. */
 export class ServiceError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    readonly fields: readonly string[] = [],
   ) {
     super(`Service refused (${status} ${code})`);
   }
@@ -48,13 +49,15 @@ export async function callService<T>(path: string, call: Call): Promise<T> {
 
   if (!response.ok) {
     let code = "internal";
+    let fields: string[] = [];
     try {
-      const body = (await response.json()) as { code?: unknown };
+      const body = (await response.json()) as { code?: unknown; fields?: unknown };
       if (typeof body.code === "string") code = body.code;
+      if (Array.isArray(body.fields)) fields = body.fields.filter((f): f is string => typeof f === "string");
     } catch {
       // Not JSON: keep "internal".
     }
-    throw new ServiceError(response.status, code);
+    throw new ServiceError(response.status, code, fields);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

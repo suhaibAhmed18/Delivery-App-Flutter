@@ -40,7 +40,8 @@ describe("homeFor", () => {
   it("sends staff, then restaurant people, then everyone else", () => {
     expect(homeFor([{ role: "customer", storeId: null }, { role: "admin", storeId: null }])).toBe("/admin");
     expect(homeFor([{ role: "merchant_staff", storeId: "s1" }])).toBe("/restaurant");
-    expect(homeFor([{ role: "customer", storeId: null }])).toBe("/account");
+    // Everyone else is here to apply as a restaurant, or to follow their application.
+    expect(homeFor([{ role: "customer", storeId: null }])).toBe("/restaurant");
   });
 });
 
