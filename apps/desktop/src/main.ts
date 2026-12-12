@@ -216,9 +216,15 @@ function createWindow(config: AppConfig): BrowserWindow {
     },
   });
 
-  if (state.maximized) window.maximize();
+  // maximize() also shows a hidden window, so it waits for the first paint too.
   const show = () => {
-    if (!window.isDestroyed() && !window.isVisible()) window.show();
+    if (window.isDestroyed() || window.isVisible()) return;
+    if (state.maximized) {
+      window.maximize();
+      window.focus();
+    } else {
+      window.show();
+    }
   };
   window.once("ready-to-show", show);
   // A slow first page still gets a window in the theme's color.
