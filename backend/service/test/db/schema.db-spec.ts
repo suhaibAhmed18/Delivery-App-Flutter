@@ -559,9 +559,11 @@ describe('least privilege', () => {
         `update public.order_events set reason = 'x'`,
         'update private.ledger_lines set amount_cents = 1',
         'delete from private.audit_log',
-        // Menus are not edited by the service in P2.
-        `insert into public.store_items (store_id, name, price_cents) values ('${ID.activeStore}', 'x', 1)`,
-        `update public.store_items set price_cents = 1`,
+        // The service edits menus (restaurant panel), but never sells
+        // age-restricted goods or moves an item to another store.
+        `insert into public.store_items (store_id, name, price_cents, restriction_class) values ('${ID.activeStore}', 'x', 1, 'age_21')`,
+        `update public.store_items set restriction_class = 'age_21'`,
+        `update public.store_items set store_id = '${ID.activeStore}'`,
         // Profiles are the user's own.
         `update public.profiles set display_name = 'x'`,
       ]) {

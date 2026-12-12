@@ -88,3 +88,29 @@ $$;
 grant usage on schema realtime to anon, authenticated, service_role;
 grant select, insert on realtime.messages to anon, authenticated, service_role;
 grant execute on function realtime.topic() to anon, authenticated, service_role;
+
+-- Storage, as far as the migrations use it: buckets, and objects under
+-- row-level security. Storage checks every upload against the policies on
+-- storage.objects as the uploading user, so those policies are the
+-- authorisation. Grants as Supabase sets them.
+create schema storage;
+create table storage.buckets (
+  id text primary key,
+  name text not null,
+  public boolean default false,
+  file_size_limit bigint,
+  allowed_mime_types text[],
+  created_at timestamptz default now()
+);
+create table storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text references storage.buckets (id),
+  name text,
+  owner_id text,
+  metadata jsonb,
+  created_at timestamptz default now()
+);
+alter table storage.buckets enable row level security;
+alter table storage.objects enable row level security;
+grant usage on schema storage to anon, authenticated, service_role;
+grant all on storage.objects to anon, authenticated, service_role;

@@ -24,6 +24,11 @@ import {
   ApplicationController,
   StripeWebhookController,
 } from './modules/onboarding/onboarding.controller.js';
+import {
+  MenuController,
+  PHOTO_BASE_URL,
+} from './modules/menu/menu.controller.js';
+import { MENU_STORE, type MenuStore } from './modules/menu/menu-store.js';
 
 export interface AppDependencies {
   readonly tokenVerifier: TokenVerifier;
@@ -33,6 +38,11 @@ export interface AppDependencies {
   readonly applicationStore: ApplicationStore;
   /** Stripe for the activation fee; null runs without payments. */
   readonly onboardingPayments: OnboardingPayments | null;
+  /**
+   * The restaurant panel's menu, hours and settings, and the public URL of
+   * the store-photos bucket. Without them the panel's routes are not served.
+   */
+  readonly menu?: { readonly store: MenuStore; readonly photoBaseUrl: string };
   /** Requests per client address per window. Defaults to 120 a minute. */
   readonly rateLimit?: { readonly limit: number; readonly windowMs: number };
 }
@@ -61,6 +71,7 @@ export class AppModule {
         ApplicationController,
         AdminApplicationsController,
         StripeWebhookController,
+        ...(deps.menu ? [MenuController] : []),
       ],
       providers: [
         { provide: TOKEN_VERIFIER, useValue: deps.tokenVerifier },
@@ -70,6 +81,12 @@ export class AppModule {
         { provide: APPLICATION_STORE, useValue: deps.applicationStore },
         { provide: ONBOARDING_PAYMENTS, useValue: deps.onboardingPayments },
         Onboarding,
+        ...(deps.menu
+          ? [
+              { provide: MENU_STORE, useValue: deps.menu.store },
+              { provide: PHOTO_BASE_URL, useValue: deps.menu.photoBaseUrl },
+            ]
+          : []),
         { provide: APP_FILTER, useClass: ErrorFilter },
         // Order matters: rate limits apply before any token is checked.
         { provide: APP_GUARD, useClass: ThrottlerGuard },

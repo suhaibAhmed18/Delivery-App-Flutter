@@ -10,6 +10,8 @@ import { loadConfig } from './config.js';
 import { Database } from './db/database.js';
 import { PgHomeReader } from './modules/browse/pg-home-reader.js';
 import { PgApplicationStore } from './modules/onboarding/application-store.js';
+import { photoBaseUrl } from './modules/menu/menu-input.js';
+import { PgMenuStore } from './modules/menu/menu-store.js';
 import { StripeGateway } from './payments/gateway.js';
 
 async function bootstrap() {
@@ -39,6 +41,10 @@ async function bootstrap() {
         ),
         activationFeeCents: config.payments.activationFeeCents,
         websiteUrl: config.payments.websiteUrl,
+      },
+      menu: {
+        store: new PgMenuStore(new Database(pool)),
+        photoBaseUrl: photoBaseUrl(config.supabaseUrl),
       },
     }),
   );

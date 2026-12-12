@@ -578,28 +578,49 @@ paths:
   /v1/stores/{storeId}:
     parameters:
       - $ref: "#/components/parameters/StoreId"
-    patch:
-      operationId: updateStoreAvailability
+    get:
+      operationId: getMerchantStore
       tags: [merchant]
-      summary: Pauses or resumes new orders. For the store's staff.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [acceptingOrders]
-              additionalProperties: false
-              properties:
-                acceptingOrders:
-                  type: boolean
+      summary: The store as its own staff see it, in any status. For the store's staff.
+      description: >
+        Owners and staff of this store only (`forbidden` for anyone else).
+        A draft store has no location or zone until the operations team
+        sets them.
       responses:
         "200":
           description: The store.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/StoreDetail"
+                $ref: "#/components/schemas/MerchantStore"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateStore
+      tags: [merchant]
+      summary: Pauses or resumes new orders, sets the prep time or the photo.
+      description: >
+        Staff may change only `acceptingOrders`; owners may change all
+        three. A field left out is unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MerchantStoreUpdate"
+      responses:
+        "200":
+          description: The store.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantStore"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -609,34 +630,383 @@ paths:
   /v1/stores/{storeId}/items/{itemId}:
     parameters:
       - $ref: "#/components/parameters/StoreId"
-      - name: itemId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: "#/components/parameters/ItemId"
     patch:
-      operationId: updateItemAvailability
+      operationId: updateItem
       tags: [merchant]
-      summary: Marks an item sold out or back. For the store's staff.
+      summary: Changes an item, or marks it sold out or back.
+      description: >
+        Staff may change only `isAvailable` (sold out or back); owners may
+        change everything. A field left out is unchanged. Sending
+        `modifierGroupIds` replaces the item's option groups, in that order.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [isAvailable]
-              additionalProperties: false
-              properties:
-                isAvailable:
-                  type: boolean
+              $ref: "#/components/schemas/MenuItemUpdate"
       responses:
         "200":
           description: The item.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MenuItem"
+                $ref: "#/components/schemas/CatalogItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteItem
+      tags: [merchant]
+      summary: Removes an item from the menu. Owners only.
+      description: Orders already placed keep their own copy of the item.
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/stores/{storeId}/catalog:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      operationId: getCatalog
+      tags: [merchant]
+      summary: The whole menu for editing, sold-out items included. For the store's staff.
+      responses:
+        "200":
+          description: The menu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Catalog"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/stores/{storeId}/hours:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    put:
+      operationId: setStoreHours
+      tags: [merchant]
+      summary: Replaces the store's weekly opening hours. Owners only.
+      description: >
+        Periods may not overlap, counting periods that run past midnight
+        into the next day (Saturday night runs into Sunday). An empty list
+        means closed every day.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hours]
+              additionalProperties: false
+              properties:
+                hours:
+                  type: array
+                  maxItems: 21
+                  items:
+                    $ref: "#/components/schemas/OpeningHours"
+      responses:
+        "200":
+          description: The store.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantStore"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/stores/{storeId}/categories:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    post:
+      operationId: createCategory
+      tags: [merchant]
+      summary: Adds a menu category at the end. Owners only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuCategoryInput"
+      responses:
+        "201":
+          description: The category.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCategory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/stores/{storeId}/categories/order:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    put:
+      operationId: reorderCategories
+      tags: [merchant]
+      summary: Puts the categories in this order. Owners only.
+      description: >
+        Lists every category of the store exactly once. If the menu changed
+        since it was read, the answer is 409 `not_allowed`: refetch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoryIds]
+              additionalProperties: false
+              properties:
+                categoryIds:
+                  type: array
+                  maxItems: 50
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "200":
+          description: The categories, in their new order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories]
+                properties:
+                  categories:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogCategory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/stores/{storeId}/categories/{categoryId}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CategoryId"
+    patch:
+      operationId: renameCategory
+      tags: [merchant]
+      summary: Renames a category. Owners only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuCategoryInput"
+      responses:
+        "200":
+          description: The category.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogCategory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteCategory
+      tags: [merchant]
+      summary: Removes a category. Its items stay on the menu, without a category. Owners only.
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/stores/{storeId}/items:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    post:
+      operationId: createItem
+      tags: [merchant]
+      summary: Adds an item at the end of its category. Owners only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuItemInput"
+      responses:
+        "201":
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/stores/{storeId}/items/order:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    put:
+      operationId: reorderItems
+      tags: [merchant]
+      summary: Puts the items of one category in this order. Owners only.
+      description: >
+        Lists every item of the category (or, with a null `categoryId`, every
+        item without one) exactly once. If the menu changed since it was
+        read, the answer is 409 `not_allowed`: refetch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoryId, itemIds]
+              additionalProperties: false
+              properties:
+                categoryId:
+                  type: [string, "null"]
+                  format: uuid
+                itemIds:
+                  type: array
+                  maxItems: 500
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "200":
+          description: The category's items, in their new order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/stores/{storeId}/modifier-groups:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    post:
+      operationId: createModifierGroup
+      tags: [merchant]
+      summary: Adds a group of options (sizes, extras) items can use. Owners only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModifierGroupInput"
+      responses:
+        "201":
+          description: The group.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModifierGroup"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /v1/stores/{storeId}/modifier-groups/{groupId}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/GroupId"
+    put:
+      operationId: replaceModifierGroup
+      tags: [merchant]
+      summary: Replaces a group and its options. Owners only.
+      description: >
+        Options sent with an `id` keep it; options without one are added;
+        the group's other options are removed. Items using the group keep it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModifierGroupInput"
+      responses:
+        "200":
+          description: The group.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModifierGroup"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteModifierGroup
+      tags: [merchant]
+      summary: Removes a group; items that used it no longer offer it. Owners only.
+      responses:
+        "204":
+          description: Removed.
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -1717,6 +2087,27 @@ components:
       schema:
         type: string
         format: uuid
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    GroupId:
+      name: groupId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     AddressId:
       name: addressId
       in: path
@@ -2109,6 +2500,282 @@ components:
       properties:
         application:
           $ref: "#/components/schemas/Application"
+
+    # Restaurant panel -------------------------------------------------------
+
+    PhotoUrl:
+      description: >
+        A photo the store's owner uploaded to Supabase Storage: the public
+        URL of `store-photos/<storeId>/<uuid>.<jpg|png|webp>`, in this
+        store's own folder. JPEG, PNG or WebP, at most 5 MB. Null for none.
+      type: [string, "null"]
+      format: uri
+      maxLength: 500
+    MerchantStore:
+      type: object
+      required:
+        - id
+        - name
+        - status
+        - timezone
+        - address
+        - imageUrl
+        - prepMinutes
+        - acceptingOrders
+        - hours
+        - located
+        - zone
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/StoreStatus"
+        timezone:
+          description: IANA name, e.g. America/Chicago. Hours are in this zone.
+          type: string
+        address:
+          oneOf:
+            - $ref: "#/components/schemas/PostalAddress"
+            - type: "null"
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        prepMinutes:
+          type: integer
+          minimum: 5
+          maximum: 120
+        acceptingOrders:
+          description: False while the restaurant has paused new orders.
+          type: boolean
+        hours:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpeningHours"
+        located:
+          description: Whether the operations team has set the store's map location.
+          type: boolean
+        zone:
+          description: The delivery zone the operations team put the store in, or null.
+          oneOf:
+            - type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+            - type: "null"
+    MerchantStoreUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        acceptingOrders:
+          type: boolean
+        prepMinutes:
+          type: integer
+          minimum: 5
+          maximum: 120
+        imageUrl:
+          $ref: "#/components/schemas/PhotoUrl"
+    Catalog:
+      description: >
+        The menu for editing. Categories and items are in menu order; an
+        item with a null `categoryId` is shown after the categories.
+      type: object
+      required: [categories, items, modifierGroups]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogCategory"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogItem"
+        modifierGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModifierGroup"
+    CatalogCategory:
+      type: object
+      required: [id, name, position]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        position:
+          type: integer
+          minimum: 0
+    CatalogItem:
+      type: object
+      required:
+        - id
+        - categoryId
+        - name
+        - description
+        - priceCents
+        - imageUrl
+        - isAvailable
+        - position
+        - modifierGroupIds
+      properties:
+        id:
+          type: string
+          format: uuid
+        categoryId:
+          type: [string, "null"]
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, "null"]
+        priceCents:
+          $ref: "#/components/schemas/Cents"
+        imageUrl:
+          type: [string, "null"]
+          format: uri
+        isAvailable:
+          description: False while sold out.
+          type: boolean
+        position:
+          type: integer
+          minimum: 0
+        modifierGroupIds:
+          description: The option groups the item offers, in order.
+          type: array
+          items:
+            type: string
+            format: uuid
+    MenuCategoryInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+    MenuItemInput:
+      description: >
+        A store has at most 50 categories, 500 items and 100 option groups;
+        past that the answer is 409 `not_allowed`. Items are sold in USD;
+        age-restricted goods are not offered.
+      type: object
+      required: [name, priceCents]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 1000
+        priceCents:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        categoryId:
+          type: [string, "null"]
+          format: uuid
+        imageUrl:
+          $ref: "#/components/schemas/PhotoUrl"
+        isAvailable:
+          type: boolean
+          default: true
+        modifierGroupIds:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    MenuItemUpdate:
+      description: Any fields of MenuItemInput; staff may send only `isAvailable`.
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: [string, "null"]
+          maxLength: 1000
+        priceCents:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        categoryId:
+          description: Moving to another category puts the item at its end.
+          type: [string, "null"]
+          format: uuid
+        imageUrl:
+          $ref: "#/components/schemas/PhotoUrl"
+        isAvailable:
+          type: boolean
+        modifierGroupIds:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    ModifierGroupInput:
+      description: >
+        `minChoices` 0 makes the group optional. Neither bound may exceed the
+        number of options.
+      type: object
+      required: [name, minChoices, maxChoices, options]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        minChoices:
+          type: integer
+          minimum: 0
+          maximum: 20
+        maxChoices:
+          type: integer
+          minimum: 1
+          maximum: 20
+        options:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            $ref: "#/components/schemas/ModifierOptionInput"
+    ModifierOptionInput:
+      type: object
+      required: [name, priceCents]
+      additionalProperties: false
+      properties:
+        id:
+          description: An existing option of this group, to keep its id.
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        priceCents:
+          description: What choosing it adds to the item's price.
+          type: integer
+          minimum: 0
+          maximum: 10000
+        isAvailable:
+          type: boolean
+          default: true
 
     # Shared values ----------------------------------------------------------
 
