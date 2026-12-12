@@ -6,7 +6,7 @@ import { type Home, HOME_READER, type HomeReader } from './home.js';
 // Plain decimal degrees: no exponents, spaces, or repeated parameters.
 const DEGREES = /^-?\d{1,3}(\.\d{1,15})?$/;
 
-function degrees(value: unknown, limit: number): number {
+export function degrees(value: unknown, limit: number): number {
   if (typeof value !== 'string' || !DEGREES.test(value)) {
     throw new ApiError('bad_request', HttpStatus.BAD_REQUEST);
   }

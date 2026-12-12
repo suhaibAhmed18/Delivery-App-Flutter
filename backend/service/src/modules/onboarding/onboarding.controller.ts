@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Optional,
   Param,
   ParseUUIDPipe,
   Post,
@@ -22,6 +23,7 @@ import {
 } from '../../auth/auth.guard.js';
 import { ApiError } from '../../errors.js';
 import type { PaymentsGateway } from '../../payments/gateway.js';
+import { Checkout } from '../ordering/checkout.js';
 import {
   APPLICATION_STATES,
   type ApplicationState,
@@ -144,6 +146,7 @@ export class StripeWebhookController {
     @Inject(Onboarding) private readonly onboarding: Onboarding,
     @Inject(ONBOARDING_PAYMENTS)
     private readonly payments: OnboardingPayments | null,
+    @Optional() @Inject(Checkout) private readonly checkout?: Checkout,
   ) {}
 
   @Post()
@@ -169,7 +172,13 @@ export class StripeWebhookController {
     }
     const event = gateway.verifyWebhook(body, signature);
     if (!event) throw new ApiError('bad_request', HttpStatus.BAD_REQUEST);
-    await this.onboarding.handleEvent(event);
+    // Order payments (PaymentIntents marked as ours) go to checkout; the
+    // rest, the activation fee's Checkout events included, to onboarding.
+    if (this.checkout && Checkout.owns(event)) {
+      await this.checkout.handleEvent(event);
+    } else {
+      await this.onboarding.handleEvent(event);
+    }
     return { received: true };
   }
 }

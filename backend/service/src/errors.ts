@@ -23,6 +23,17 @@ export const REQUEST_ERROR_CODES = [
   'already_applied',
   'not_allowed',
   'payment_unavailable',
+  'invalid_flow',
+  'terminal_state',
+  'actor_not_permitted',
+  'stale_version',
+  'store_unavailable',
+  'out_of_delivery_area',
+  'item_unavailable',
+  'quote_expired',
+  'address_incomplete',
+  'idempotency_key_reused',
+  'payment_not_confirmed',
 ] as const;
 export type RequestErrorCode = (typeof REQUEST_ERROR_CODES)[number];
 

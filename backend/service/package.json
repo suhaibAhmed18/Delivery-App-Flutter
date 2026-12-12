@@ -11,6 +11,7 @@
     "start": "nest start --env-file .env",
     "start:dev": "nest start --watch --env-file .env",
     "start:prod": "node dist/main",
+    "start:worker": "node --env-file=.env dist/worker",
     "lint": "oxlint --type-aware src/ test/",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",

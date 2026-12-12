@@ -11,6 +11,12 @@ import { Database } from './db/database.js';
 import { PgHomeReader } from './modules/browse/pg-home-reader.js';
 import { PgApplicationStore } from './modules/onboarding/application-store.js';
 import { StripeGateway } from './payments/gateway.js';
+import { StripeCardHolds } from './payments/card-holds.js';
+import { PgMenuReader } from './modules/browse/pg-menu-reader.js';
+import { PgAddressStore } from './modules/addresses/pg-address-store.js';
+import { CensusGeocoder } from './modules/addresses/census-geocoder.js';
+import { GooglePlaces } from './modules/addresses/google-places.js';
+import { PgCheckoutStore } from './modules/ordering/pg-checkout-store.js';
 
 async function bootstrap() {
   const config = loadConfig();
@@ -39,6 +45,17 @@ async function bootstrap() {
         ),
         activationFeeCents: config.payments.activationFeeCents,
         websiteUrl: config.payments.websiteUrl,
+      },
+      ordering: {
+        menuReader: new PgMenuReader(pool),
+        addressStore: new PgAddressStore(pool),
+        places: config.googleMapsServerKey
+          ? new GooglePlaces(config.googleMapsServerKey)
+          : new CensusGeocoder(),
+        checkoutStore: new PgCheckoutStore(new Database(pool)),
+        cardHolds:
+          config.payments &&
+          new StripeCardHolds(config.payments.stripeSecretKey),
       },
     }),
   );

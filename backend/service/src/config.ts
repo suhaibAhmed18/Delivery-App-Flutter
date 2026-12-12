@@ -13,6 +13,11 @@ export interface ServiceConfig {
   readonly port: number;
   /** Card payments through Stripe, or null when not set up yet. */
   readonly payments: PaymentsConfig | null;
+  /**
+   * A server-side Google Maps key for Places, or null: addresses are then
+   * looked up with the US Census geocoder, which needs no key.
+   */
+  readonly googleMapsServerKey: string | null;
 }
 
 export interface PaymentsConfig {
@@ -55,7 +60,17 @@ export function loadConfig(
     ),
     port: integer('PORT', env.PORT, 3000, 1, 65535),
     payments: loadPayments(env),
+    googleMapsServerKey: loadMapsKey(env),
   };
+}
+
+function loadMapsKey(env: NodeJS.ProcessEnv): string | null {
+  const key = env.GOOGLE_MAPS_SERVER_KEY?.trim();
+  if (!key) return null;
+  if (!/^AIza[0-9A-Za-z_-]{35}$/.test(key)) {
+    throw new Error('GOOGLE_MAPS_SERVER_KEY must be a Google Maps API key');
+  }
+  return key;
 }
 
 /**
